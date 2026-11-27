@@ -20,7 +20,7 @@ than one sentence on the profile.
 - `packages/domain/src/capture-read.ts` — the capture read select and view
   gain the two lists on each linked ingredient.
 - `tests/integration/capture-read.test.ts` — fixture rows and assertions.
-- [captures/read.md](../captures/read.md) — the read contract these fields are
+- [capture/read.md](../capture/read.md) — the read contract these fields are
   added to.
 
 ## Behavior
@@ -79,7 +79,7 @@ Matching, processing, preferences, and favorites do not read these tables.
 | Evidence row with a `claim_type` outside the enum | Rejected by the database. |
 | Ingredient referenced by a CaptureItem is deleted | Refused; its evidence and regulatory rows remain. |
 | Unreferenced ingredient with evidence is deleted | Its evidence and regulatory rows are deleted with it. |
-| Foreign or unknown capture id | 404 `not_found`, as in [read](../captures/read.md). |
+| Foreign or unknown capture id | 404 `not_found`, as in [read](../capture/read.md). |
 
 ## Verify
 
@@ -96,11 +96,11 @@ Matching, processing, preferences, and favorites do not read these tables.
 
 - **Schema and read surface only.** Production rows are the Catalog track's,
   loaded by the seed, never by migration `INSERT`s
-  ([development-phases](../development-phases.md)). This change adds no seed
+  ([development-phases](../phases/development-phases.md)). This change adds no seed
   rows; fixture rows live in tests.
 - **`claim_type` is an enum; `jurisdiction` is text.** The claim kinds are a
   closed list the UI groups by. Jurisdictions are open-ended (`…` in the
-  [data model](../data-model.md)), so adding one is a catalog row, not a
+  [data model](../phases/data-model.md)), so adding one is a catalog row, not a
   migration.
 - **One row per ingredient and jurisdiction.** A status change replaces the
   row and its `as_of_date`; history of past statuses is not kept.
@@ -121,4 +121,4 @@ Matching, processing, preferences, and favorites do not read these tables.
 Catalog content and the seed loader (cloud-phase Catalog track); a standalone
 ingredient page or endpoint; editing rows through the app; status history;
 favorites responses, which do not join ingredients
-([favorites](../captures/favorites.md)); and any UI.
+([favorites](../capture/favorites.md)); and any UI.
