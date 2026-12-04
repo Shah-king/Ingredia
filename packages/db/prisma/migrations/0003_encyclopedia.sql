@@ -1,13 +1,19 @@
 -- CreateEnum
 CREATE TYPE "ClaimType" AS ENUM ('safety', 'function', 'controversy');
 
+-- CreateEnum
+CREATE TYPE "EvidenceStrength" AS ENUM ('strong', 'moderate', 'limited');
+
 -- CreateTable
 CREATE TABLE "Evidence" (
     "id" TEXT NOT NULL,
     "ingredient_id" TEXT NOT NULL,
     "claim_type" "ClaimType" NOT NULL,
     "summary" TEXT NOT NULL,
+    "source_quote" TEXT NOT NULL,
     "source_url" TEXT NOT NULL,
+    "publisher" TEXT NOT NULL,
+    "strength" "EvidenceStrength" NOT NULL,
     "published_on" DATE,
 
     CONSTRAINT "Evidence_pkey" PRIMARY KEY ("id")
@@ -19,6 +25,9 @@ CREATE TABLE "RegulatoryStatus" (
     "ingredient_id" TEXT NOT NULL,
     "jurisdiction" TEXT NOT NULL,
     "status_text" TEXT NOT NULL,
+    "authority" TEXT NOT NULL,
+    "source_url" TEXT NOT NULL,
+    "source_quote" TEXT NOT NULL,
     "as_of_date" DATE NOT NULL,
 
     CONSTRAINT "RegulatoryStatus_pkey" PRIMARY KEY ("id")
@@ -39,6 +48,14 @@ ALTER TABLE "RegulatoryStatus" ADD CONSTRAINT "RegulatoryStatus_ingredient_id_fk
 -- Content rules. Not represented in schema.prisma.
 ALTER TABLE "Evidence" ADD CONSTRAINT "Evidence_summary_check" CHECK (btrim("summary") <> '');
 
+ALTER TABLE "Evidence" ADD CONSTRAINT "Evidence_source_quote_check" CHECK (btrim("source_quote") <> '');
+
+ALTER TABLE "Evidence" ADD CONSTRAINT "Evidence_publisher_check" CHECK (btrim("publisher") <> '');
+
 ALTER TABLE "RegulatoryStatus" ADD CONSTRAINT "RegulatoryStatus_status_text_check" CHECK (btrim("status_text") <> '');
+
+ALTER TABLE "RegulatoryStatus" ADD CONSTRAINT "RegulatoryStatus_authority_check" CHECK (btrim("authority") <> '');
+
+ALTER TABLE "RegulatoryStatus" ADD CONSTRAINT "RegulatoryStatus_source_quote_check" CHECK (btrim("source_quote") <> '');
 
 ALTER TABLE "RegulatoryStatus" ADD CONSTRAINT "RegulatoryStatus_jurisdiction_check" CHECK ("jurisdiction" ~ '^[A-Z]{2,8}$');

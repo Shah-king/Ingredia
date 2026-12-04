@@ -46,6 +46,31 @@ async function capture(id = "cap-1", userId = "user-a") {
   return prisma.capture.create({ data: { id, userId, source: "camera", status: "parsed", rawText: "Wheat, mystery, collision" } });
 }
 
+// Internal-only quotes; the read tests assert they never reach a response.
+const evidenceSource = { sourceQuote: "INTERNAL evidence passage, verbatim." };
+const statusSource = { sourceQuote: "INTERNAL regulatory passage, verbatim." };
+
+// One complete row each, so a constraint test fails on the field it blanks
+// rather than on a missing required column.
+const validEvidence = {
+  ...evidenceSource,
+  ingredientId: "wheat",
+  claimType: "safety",
+  summary: "Valid note.",
+  sourceUrl: "https://example.org/valid",
+  publisher: "Valid Publisher",
+  strength: "moderate",
+} as const;
+const validStatus = {
+  ...statusSource,
+  ingredientId: "wheat",
+  jurisdiction: "CA",
+  statusText: "Allowed.",
+  authority: "Health Canada",
+  sourceUrl: "https://example.org/hc",
+  asOfDate: new Date("2025-01-15"),
+};
+
 async function enrichedFixture() {
   await capture();
   await prisma.preferenceFlag.createMany({ data: [
@@ -60,12 +85,12 @@ async function enrichedFixture() {
       { flagId: "flag-g", productCategory: "food" },
     ] },
     evidence: { create: [
-      { claimType: "function", summary: "Undated binder note.", sourceUrl: "https://example.org/binder", publishedOn: null },
-      { claimType: "safety", summary: "Gluten triggers coeliac disease.", sourceUrl: "https://example.org/gluten", publishedOn: new Date("2024-05-01") },
+      { ...evidenceSource, claimType: "function", summary: "Undated binder note.", sourceUrl: "https://example.org/binder", publisher: "Baking Trade Council", strength: "limited", publishedOn: null },
+      { ...evidenceSource, claimType: "safety", summary: "Gluten triggers coeliac disease.", sourceUrl: "https://example.org/gluten", publisher: "Coeliac Review Group", strength: "strong", publishedOn: new Date("2024-05-01") },
     ] },
     regulatoryStatuses: { create: [
-      { jurisdiction: "US", statusText: "Major allergen source.", asOfDate: new Date("2025-01-15") },
-      { jurisdiction: "EU", statusText: "Allergen; emphasised on labels.", asOfDate: new Date("2025-02-01") },
+      { ...statusSource, jurisdiction: "US", statusText: "Major allergen source.", authority: "U.S. Food and Drug Administration", sourceUrl: "https://example.org/fda", asOfDate: new Date("2025-01-15") },
+      { ...statusSource, jurisdiction: "EU", statusText: "Allergen; emphasised on labels.", authority: "European Commission", sourceUrl: "https://example.org/ec", asOfDate: new Date("2025-02-01") },
     ] },
   } });
   await prisma.ingredient.create({ data: { id: "bare", slug: "bare", displayName: "Bare" } });
@@ -128,12 +153,12 @@ describe("capture reads", () => {
             { id: "flag-z", code: "zeta", label: "Zeta", categoryScope: null, productCategory: null, enabledByUser: false },
           ],
           evidence: [
-            { claimType: "safety", summary: "Gluten triggers coeliac disease.", sourceUrl: "https://example.org/gluten", publishedOn: "2024-05-01" },
-            { claimType: "function", summary: "Undated binder note.", sourceUrl: "https://example.org/binder", publishedOn: null },
+            { claimType: "safety", summary: "Gluten triggers coeliac disease.", sourceUrl: "https://example.org/gluten", publisher: "Coeliac Review Group", strength: "strong", publishedOn: "2024-05-01" },
+            { claimType: "function", summary: "Undated binder note.", sourceUrl: "https://example.org/binder", publisher: "Baking Trade Council", strength: "limited", publishedOn: null },
           ],
           regulatoryStatuses: [
-            { jurisdiction: "EU", statusText: "Allergen; emphasised on labels.", asOfDate: "2025-02-01" },
-            { jurisdiction: "US", statusText: "Major allergen source.", asOfDate: "2025-01-15" },
+            { jurisdiction: "EU", statusText: "Allergen; emphasised on labels.", authority: "European Commission", sourceUrl: "https://example.org/ec", asOfDate: "2025-02-01" },
+            { jurisdiction: "US", statusText: "Major allergen source.", authority: "U.S. Food and Drug Administration", sourceUrl: "https://example.org/fda", asOfDate: "2025-01-15" },
           ],
         } },
         { sortOrder: 1, rawToken: "mystery", ingredientId: null, matchStatus: "unknown", ingredient: null },
@@ -144,6 +169,8 @@ describe("capture reads", () => {
         } },
       ],
     });
+    expect(JSON.stringify(view)).not.toContain(evidenceSource.sourceQuote);
+    expect(JSON.stringify(view)).not.toContain(statusSource.sourceQuote);
     expect(view.createdAt).toBe(new Date(view.createdAt).toISOString());
     expect(view.updatedAt).toBe(new Date(view.updatedAt).toISOString());
     expect(await (await readList()).json()).toEqual([view]);
@@ -202,8 +229,8 @@ describe("capture reads", () => {
   it("orders evidence newest first, undated last, ties by summary", async () => {
     await enrichedFixture();
     await prisma.evidence.createMany({ data: [
-      { ingredientId: "wheat", claimType: "controversy", summary: "A later note.", sourceUrl: "https://example.org/a", publishedOn: new Date("2024-05-01") },
-      { ingredientId: "wheat", claimType: "safety", summary: "Newest study.", sourceUrl: "https://example.org/b", publishedOn: new Date("2025-03-09") },
+      { ...validEvidence, claimType: "controversy", summary: "A later note.", publishedOn: new Date("2024-05-01") },
+      { ...validEvidence, claimType: "safety", summary: "Newest study.", publishedOn: new Date("2025-03-09") },
     ] });
     const view = await (await readDetail("cap-1")).json();
     expect(view.items[0].ingredient.evidence.map((row: { summary: string }) => row.summary)).toEqual([
@@ -213,24 +240,32 @@ describe("capture reads", () => {
 
   it("enforces the encyclopedia constraints in the database", async () => {
     await enrichedFixture();
-    const status = { ingredientId: "wheat", statusText: "Allowed.", asOfDate: new Date("2025-01-15") };
+    const status = validStatus;
     await expect(prisma.regulatoryStatus.create({ data: { ...status, jurisdiction: "US" } })).rejects.toThrow();
     await expect(prisma.regulatoryStatus.create({ data: { ...status, jurisdiction: "us" } })).rejects.toThrow();
-    await expect(prisma.regulatoryStatus.create({ data: { ...status, jurisdiction: "CA", statusText: "  " } })).rejects.toThrow();
-    await expect(prisma.$executeRawUnsafe(
-      `INSERT INTO "Evidence" (id, ingredient_id, claim_type, summary, source_url) VALUES ('e', 'wheat', 'marketing', 'x', 'https://example.org')`,
-    )).rejects.toThrow();
-    await expect(prisma.evidence.create({ data: {
-      ingredientId: "wheat", claimType: "safety", summary: "", sourceUrl: "https://example.org",
-    } })).rejects.toThrow();
+    for (const blank of ["statusText", "authority", "sourceQuote"] as const) {
+      await expect(prisma.regulatoryStatus.create({ data: { ...status, jurisdiction: "CA", [blank]: "  " } })).rejects.toThrow();
+    }
+    const insertEvidence = (claimType: string, strength: string) => prisma.$executeRawUnsafe(
+      `INSERT INTO "Evidence" (id, ingredient_id, claim_type, summary, source_quote, source_url, publisher, strength)
+       VALUES ('e-${claimType}-${strength}', 'wheat', '${claimType}', 'x', 'quote', 'https://example.org', 'pub', '${strength}')`,
+    );
+    await expect(insertEvidence("marketing", "strong")).rejects.toThrow();
+    await expect(insertEvidence("safety", "anecdotal")).rejects.toThrow();
+    for (const blank of ["summary", "sourceQuote", "publisher"] as const) {
+      await expect(prisma.evidence.create({ data: { ...validEvidence, [blank]: " " } })).rejects.toThrow();
+    }
     await prisma.regulatoryStatus.create({ data: { ...status, jurisdiction: "CA" } });
     expect(await prisma.regulatoryStatus.count({ where: { ingredientId: "wheat" } })).toBe(3);
+    expect(await insertEvidence("safety", "strong")).toBe(1);
+    await prisma.evidence.create({ data: validEvidence });
+    expect(await prisma.evidence.count({ where: { ingredientId: "wheat" } })).toBe(4);
   });
 
   it("keeps encyclopedia rows of a scanned ingredient and cascades them from an unscanned one", async () => {
     await enrichedFixture();
-    await prisma.evidence.create({ data: { ingredientId: "bare", claimType: "function", summary: "Filler.", sourceUrl: "https://example.org/bare" } });
-    await prisma.regulatoryStatus.create({ data: { ingredientId: "bare", jurisdiction: "US", statusText: "Allowed.", asOfDate: new Date("2025-01-15") } });
+    await prisma.evidence.create({ data: { ...validEvidence, ingredientId: "bare" } });
+    await prisma.regulatoryStatus.create({ data: { ...validStatus, ingredientId: "bare", jurisdiction: "US" } });
     await expect(prisma.ingredient.delete({ where: { id: "wheat" } })).rejects.toThrow();
     expect(await prisma.evidence.count({ where: { ingredientId: "wheat" } })).toBe(2);
     expect(await prisma.regulatoryStatus.count({ where: { ingredientId: "wheat" } })).toBe(2);

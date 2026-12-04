@@ -57,11 +57,25 @@ const captureReadSelect = {
           },
           evidence: {
             orderBy: evidenceOrder,
-            select: { claimType: true, summary: true, sourceUrl: true, publishedOn: true },
+            // sourceQuote is internal-only and never selected.
+            select: {
+              claimType: true,
+              summary: true,
+              sourceUrl: true,
+              publisher: true,
+              strength: true,
+              publishedOn: true,
+            },
           },
           regulatoryStatuses: {
             orderBy: { jurisdiction: "asc" },
-            select: { jurisdiction: true, statusText: true, asOfDate: true },
+            select: {
+              jurisdiction: true,
+              statusText: true,
+              authority: true,
+              sourceUrl: true,
+              asOfDate: true,
+            },
           },
         },
       },
