@@ -66,6 +66,39 @@ export async function downloadAttachment(
   }
 }
 
+export async function deleteAttachment(blobName: string): Promise<boolean> {
+  try {
+    const client = BlobServiceClient.fromConnectionString(CONNECTION_STRING);
+    const blockBlob = client.getContainerClient(CONTAINER).getBlockBlobClient(blobName);
+    await blockBlob.deleteIfExists();
+    log.info({ blobName }, "deleted blob");
+    return true;
+  } catch (err) {
+    log.warn({ err, blobName }, "failed to delete blob");
+    return false;
+  }
+}
+
+export async function renameAttachment(oldBlobName: string, newBlobName: string): Promise<boolean> {
+  if (oldBlobName === newBlobName) return true;
+  try {
+    const downloaded = await downloadAttachment(oldBlobName);
+    if (!downloaded) return false;
+    const container = await ensureAttachmentsContainer();
+    const destBlob = container.getBlockBlobClient(newBlobName);
+    await destBlob.uploadData(downloaded.data, {
+      blobHTTPHeaders: { blobContentType: downloaded.contentType },
+    });
+    const sourceBlob = container.getBlockBlobClient(oldBlobName);
+    await sourceBlob.deleteIfExists();
+    log.info({ oldBlobName, newBlobName }, "renamed blob");
+    return true;
+  } catch (err) {
+    log.warn({ err, oldBlobName, newBlobName }, "failed to rename blob");
+    return false;
+  }
+}
+
 async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));

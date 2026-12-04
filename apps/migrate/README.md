@@ -31,8 +31,9 @@ Requires the database server running (start it with `pnpm dev` or `pnpm db:dev`)
 
 ## The seed data
 
-The seed upserts a small catalog: gluten, fragrance, and comedogenic flags,
-with matching ingredients, aliases, and profiles. It does not create a user
-and it does not create captures. Sign-in creates the user. Safe to re-run.
+The seed upserts a small catalog: gluten, sweeteners, and artificial colors
+flags (each with specific sub-option flags), with matching ingredients, aliases,
+and profiles. It does not create a user and it does not create captures.
+Sign-in creates the user. Safe to re-run (and cleans up deprecated demo flags).
 Edit `src/seed.ts` to change the starting data. A larger catalog under
 `src/catalog/` is future.

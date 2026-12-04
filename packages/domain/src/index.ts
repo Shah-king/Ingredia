@@ -6,8 +6,12 @@ export { CaptureReadError, captureReadParamsSchema, getCapture, listCaptures } f
 export type { CaptureView } from "./capture-read";
 export {
   createCapture,
+  deleteCapture,
+  getCaptureByIdAndUser,
   getUserById,
+  renameCaptureSchema,
   updateCapture,
+  updateCaptureBlobName,
 } from "./capture";
 export {
   FavoriteError,
