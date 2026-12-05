@@ -48,7 +48,7 @@ A later sign-in with the same Google account does not find this user. The pair i
 
 ## Home
 
-Signed-out `/` runs `auth()` and shows a link to `/login`. It does not call `currentUserId()`. Signed-in `/` shows the preferences panel, Sign out, and Unlink Google.
+Signed-out `/` runs `auth()` and shows the public Ingredia landing with frontend-only educational examples and links to `/login`. It does not call `currentUserId()` or request private captures. Signed-in `/` shows a scan action, recent captures, and workspace navigation. Preferences remain at `/preferences`; Sign out and Unlink Google are in the profile disclosure.
 
 ## Verify
 

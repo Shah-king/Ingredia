@@ -305,23 +305,14 @@ export function UserActionsAndPreferences({ userId }: UserActionsAndPreferencesP
 
   return (
     <div id="account-preferences" className="space-y-4">
-      <div className="rounded-lg border border-neutral-200 bg-white p-4 shadow-xs">
-        <div className="text-sm text-neutral-600">
-          Signed in as{" "}
-          <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-900">
-            {userId}
-          </code>
-        </div>
-      </div>
-
       <section
         id={panelId}
-        aria-label={`Dietary and ingredient preferences for ${userId}`}
+        aria-label="Your dietary and ingredient preferences"
         className="space-y-4 rounded-lg border border-neutral-200 bg-neutral-50 p-6"
       >
         <div>
           <h2 className="text-lg font-semibold text-neutral-900">
-            Preferences for <code className="text-sm font-mono">{userId}</code>
+            Your ingredient preferences
           </h2>
           <p className="text-sm text-neutral-600">
             Toggle ingredient categories or click an option to open its dropdown and select
