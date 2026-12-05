@@ -6,6 +6,7 @@ import Google from "next-auth/providers/google";
 const prismaAdapter = PrismaAdapter(prisma as unknown as Parameters<typeof PrismaAdapter>[0]);
 
 const nextAuth = NextAuth({
+  secret: process.env.AUTH_SECRET,
   adapter: {
     ...prismaAdapter,
     linkAccount(account) {

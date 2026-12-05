@@ -57,24 +57,105 @@ describe("seed", () => {
     const catalog = await queryCatalog(dataDir);
 
     expect(catalog.flags.map((row) => row.code)).toEqual([
-      "comedogenic",
-      "fragrance_allergen",
+      "artificial_colors",
+      "artificial_colors:blue_1",
+      "artificial_colors:red_40",
+      "artificial_colors:yellow_5",
       "gluten",
+      "gluten:barley",
+      "gluten:rye",
+      "gluten:wheat",
+      "sweeteners",
+      "sweeteners:agave_syrup",
+      "sweeteners:aspartame",
+      "sweeteners:sucralose",
     ]);
     expect(catalog.ingredients.map((row) => row.slug)).toEqual([
-      "coconut-oil",
-      "fragrance",
+      "agave-syrup",
+      "aspartame",
+      "barley",
+      "blue-1",
+      "red-40",
+      "rye",
+      "sucralose",
       "wheat",
+      "yellow-5",
     ]);
-    expect(catalog.profiles).toHaveLength(3);
+    expect(catalog.profiles).toHaveLength(9);
     expect(catalog.aliases.map((row) => row.normalized)).toEqual([
-      "coconut oil",
-      "cocos nucifera oil",
-      "fragrance",
-      "parfum",
+      "agave nectar",
+      "agave syrup",
+      "allura red ac",
+      "aspartame",
+      "barley",
+      "barley malt",
+      "blue 1",
+      "brilliant blue fcf",
+      "e102",
+      "e129",
+      "e133",
+      "e951",
+      "e955",
+      "red 40",
+      "rye",
+      "rye flour",
+      "sucralose",
+      "tartrazine",
       "triticum aestivum",
       "wheat",
+      "yellow 5",
     ]);
     expect(catalog.users, "seed deletes the demo-user upsert only").toEqual([]);
+  }, 30000);
+
+  it("removes deprecated comedogenic and fragrance_allergen flags on re-seed", async () => {
+    const legacyDir = await mkdtemp(join(tmpdir(), "seed-legacy-"));
+    try {
+      const env = { ...process.env, PGLITE_DATA_DIR: legacyDir };
+      delete env.DATABASE_URL;
+
+      // First run initializes schema and catalog via seed.
+      await execFileAsync(process.execPath, [tsxCli, "apps/migrate/src/seed.ts"], {
+        cwd: repoRoot,
+        env,
+      });
+
+      // Simulate an older DB that still has the removed flags and a user preference referencing them.
+      const db = new PGlite(legacyDir);
+      try {
+        await db.query(`INSERT INTO "User" (id, updated_at) VALUES ('u-legacy', NOW())`);
+        await db.query(
+          `INSERT INTO "PreferenceFlag" (id, code, label, category_scope) VALUES
+            ('flag-fragrance', 'fragrance_allergen', 'Fragrance allergen', 'beauty'),
+            ('flag-comedogenic', 'comedogenic', 'Comedogenic', 'beauty')`,
+        );
+        await db.query(
+          `INSERT INTO "UserPreference" (user_id, flag_id) VALUES ('u-legacy', 'flag-comedogenic')`,
+        );
+      } finally {
+        await db.close();
+      }
+
+      // Re-running seed should remove deprecated flags without FK errors.
+      await execFileAsync(process.execPath, [tsxCli, "apps/migrate/src/seed.ts"], {
+        cwd: repoRoot,
+        env,
+      });
+
+      const catalog = await queryCatalog(legacyDir);
+      const codes = catalog.flags.map((row) => row.code);
+      expect(codes).not.toContain("comedogenic");
+      expect(codes).not.toContain("fragrance_allergen");
+      expect(codes).toContain("sweeteners");
+      expect(codes).toContain("sweeteners:sucralose");
+      expect(codes).toContain("sweeteners:aspartame");
+      expect(codes).toContain("sweeteners:agave_syrup");
+      expect(codes).toContain("artificial_colors");
+      expect(codes).toContain("artificial_colors:red_40");
+      expect(codes).toContain("artificial_colors:yellow_5");
+      expect(codes).toContain("artificial_colors:blue_1");
+    } finally {
+      await rm(legacyDir, { recursive: true, force: true });
+    }
   }, 30000);
 });
