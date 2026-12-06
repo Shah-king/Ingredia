@@ -33,7 +33,29 @@ async function queryCatalog(dir: string) {
     const aliases = await db.query<{ normalized: string }>(
       `SELECT normalized FROM "IngredientAlias" ORDER BY normalized`,
     );
-    return { users: users.rows, flags: flags.rows, ingredients: ingredients.rows, profiles: profiles.rows, aliases: aliases.rows };
+    const ingredientFlags = await db.query<{
+      ingredient_id: string;
+      flag_id: string;
+      product_category: string | null;
+    }>(
+      `SELECT ingredient_id, flag_id, product_category FROM "IngredientFlag" ORDER BY ingredient_id, flag_id`,
+    );
+    const evidence = await db.query<{ id: string; ingredient_id: string }>(
+      `SELECT id, ingredient_id FROM "Evidence" ORDER BY id`,
+    );
+    const regulatory = await db.query<{ id: string; ingredient_id: string }>(
+      `SELECT id, ingredient_id FROM "RegulatoryStatus" ORDER BY id`,
+    );
+    return {
+      users: users.rows,
+      flags: flags.rows,
+      ingredients: ingredients.rows,
+      profiles: profiles.rows,
+      aliases: aliases.rows,
+      ingredientFlags: ingredientFlags.rows,
+      evidence: evidence.rows,
+      regulatory: regulatory.rows,
+    };
   } finally {
     await db.close();
   }
@@ -105,6 +127,81 @@ describe("seed", () => {
       "wheat",
       "yellow 5",
     ]);
+    expect(catalog.ingredientFlags).toEqual([
+      { ingredient_id: "ing-agave-syrup", flag_id: "flag-sweeteners", product_category: "food" },
+      {
+        ingredient_id: "ing-agave-syrup",
+        flag_id: "flag-sweeteners-agave-syrup",
+        product_category: "food",
+      },
+      { ingredient_id: "ing-aspartame", flag_id: "flag-sweeteners", product_category: "food" },
+      {
+        ingredient_id: "ing-aspartame",
+        flag_id: "flag-sweeteners-aspartame",
+        product_category: "food",
+      },
+      { ingredient_id: "ing-barley", flag_id: "flag-gluten", product_category: "food" },
+      { ingredient_id: "ing-barley", flag_id: "flag-gluten-barley", product_category: "food" },
+      { ingredient_id: "ing-blue-1", flag_id: "flag-artificial-colors", product_category: "food" },
+      {
+        ingredient_id: "ing-blue-1",
+        flag_id: "flag-artificial-colors-blue-1",
+        product_category: "food",
+      },
+      { ingredient_id: "ing-red-40", flag_id: "flag-artificial-colors", product_category: "food" },
+      {
+        ingredient_id: "ing-red-40",
+        flag_id: "flag-artificial-colors-red-40",
+        product_category: "food",
+      },
+      { ingredient_id: "ing-rye", flag_id: "flag-gluten", product_category: "food" },
+      { ingredient_id: "ing-rye", flag_id: "flag-gluten-rye", product_category: "food" },
+      { ingredient_id: "ing-sucralose", flag_id: "flag-sweeteners", product_category: "food" },
+      {
+        ingredient_id: "ing-sucralose",
+        flag_id: "flag-sweeteners-sucralose",
+        product_category: "food",
+      },
+      { ingredient_id: "ing-wheat", flag_id: "flag-gluten", product_category: "food" },
+      { ingredient_id: "ing-wheat", flag_id: "flag-gluten-wheat", product_category: "food" },
+      { ingredient_id: "ing-yellow-5", flag_id: "flag-artificial-colors", product_category: "food" },
+      {
+        ingredient_id: "ing-yellow-5",
+        flag_id: "flag-artificial-colors-yellow-5",
+        product_category: "food",
+      },
+    ]);
+    expect(catalog.evidence.map((row) => row.id)).toEqual([
+      "ev-aspartame-controversy",
+      "ev-aspartame-safety",
+      "ev-barley-safety",
+      "ev-blue-1-safety",
+      "ev-red-40-safety",
+      "ev-rye-safety",
+      "ev-sucralose-function",
+      "ev-wheat-safety",
+      "ev-yellow-5-safety",
+    ]);
+    expect(catalog.regulatory.map((row) => row.id)).toEqual([
+      "reg-aspartame-eu",
+      "reg-aspartame-us",
+      "reg-barley-eu",
+      "reg-barley-us",
+      "reg-blue-1-eu",
+      "reg-blue-1-us",
+      "reg-red-40-eu",
+      "reg-red-40-us",
+      "reg-rye-eu",
+      "reg-rye-us",
+      "reg-sucralose-eu",
+      "reg-sucralose-us",
+      "reg-wheat-eu",
+      "reg-wheat-us",
+      "reg-yellow-5-eu",
+      "reg-yellow-5-us",
+    ]);
+    expect(catalog.evidence.filter((row) => row.ingredient_id === "ing-agave-syrup")).toEqual([]);
+    expect(catalog.regulatory.filter((row) => row.ingredient_id === "ing-agave-syrup")).toEqual([]);
     expect(catalog.users, "seed deletes the demo-user upsert only").toEqual([]);
   }, 30000);
 

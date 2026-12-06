@@ -67,7 +67,7 @@ Capture read grows additive fields for those rows. Matching and favorites stay a
 
 **Future.** A real label matches. This is the production risk, not the VM.
 
-Catalog files under `apps/migrate/src/catalog/` do not exist yet. When this track is built, the seed loads them with re-runnable upserts. The seed creates no user. The demo gluten, fragrance, and comedogenic rows stay in `apps/migrate/src/seed.ts` until they move into those catalog files.
+Catalog files under `apps/migrate/src/catalog/` hold the demo nine (gluten grains, sweeteners, and artificial colors), including evidence and US/EU regulatory rows. Agave syrup is in those files and has empty encyclopedia lists. `apps/migrate/src/seed.ts` loads the files with re-runnable upserts and creates no user. The catalog track stays future.
 
 **Done when.** Seeding loads the catalog. A real label, not the sample text in the process stub, matches multiple lines and a preference flag fires. Seeded ingredients have a real blurb, at least one evidence row, and separate US and EU rows where both apply.
 
