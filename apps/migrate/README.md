@@ -31,10 +31,12 @@ Requires the database server running (start it with `pnpm dev` or `pnpm db:dev`)
 
 ## The seed data
 
-`pnpm db:seed` runs `src/seed.ts` and creates no user. The seed upserts the
-demo nine from `src/catalog/`: gluten, sweeteners, and artificial colors, with
-ingredients, aliases, profiles, ingredient flags, evidence, and US/EU
-regulatory statuses. Agave syrup is in the catalog and has no evidence or
-regulatory row. It does not create captures. Sign-in creates the user. Safe
-to re-run, and it still removes the deprecated fragrance and comedogenic ids.
-The catalog track stays future: this is the demo nine.
+`pnpm db:seed` runs `src/seed.ts` and creates no user. The seed upserts catalog
+rows from `src/catalog/`: the demo nine (gluten, sweeteners, and artificial
+colors) and signature ingredients for frozen meals, chips and savory snacks,
+candy and chocolate, skincare, everyday surface cleaners, and lipstick, with
+aliases, profiles, ingredient flags, and the evidence and regulatory rows the
+catalog lists. Agave syrup has no evidence or regulatory row. It does not
+create captures. Sign-in creates the user. Safe to re-run, and it still
+removes the deprecated fragrance and comedogenic ids. The fragrance allergen
+flag is `flag-fragrance-allergen`. The catalog track stays future.

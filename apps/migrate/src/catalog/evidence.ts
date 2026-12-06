@@ -1,4 +1,4 @@
-// Evidence rows for the demo catalog. Loaded by seed.ts.
+// Evidence rows. Loaded by seed.ts.
 
 export type EvidenceRow = {
   id: string;
@@ -119,6 +119,18 @@ export const evidence: EvidenceRow[] = [
       "FD&C Blue No. 1 may be used to color foods generally, within good manufacturing practice, except where a standard of identity forbids added color.",
     sourceQuote: `FD&C Blue No. 1 may be safely used for coloring foods (including dietary supplements) generally in amounts consistent with good manufacturing practice except that it may not be used to color foods for which standards of identity have been promulgated under section 401 of the act unless added color is authorized by such standards.`,
     sourceUrl: "https://www.ecfr.gov/current/title-21/section-74.101",
+    publisher: fda,
+    strength: "strong",
+    publishedOn: null,
+  },
+  {
+    id: "ev-msg-safety",
+    ingredientId: "ing-monosodium-glutamate",
+    claimType: "safety",
+    summary:
+      "FDA names monosodium glutamate among common food ingredients it regards as safe for their intended use.",
+    sourceQuote: `However, by way of illustration, the Commissioner regards such common food ingredients as salt, pepper, vinegar, baking powder, and monosodium glutamate as safe for their intended use.`,
+    sourceUrl: "https://www.ecfr.gov/current/title-21/section-182.1",
     publisher: fda,
     strength: "strong",
     publishedOn: null,

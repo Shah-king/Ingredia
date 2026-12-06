@@ -120,9 +120,11 @@ Matching, processing, preferences, and favorites do not read these tables.
 - **Seed loads the demo encyclopedia.** Production rows are loaded by the
   seed, never by migration `INSERT`s
   ([development-phases](../phases/development-phases.md)). The seed has evidence
-  and regulatory rows for the demo nine except agave syrup, which has empty
-  encyclopedia lists. The catalog track stays future. Fixture rows in tests
-  cover the read contract.
+  and regulatory rows for the demo nine except agave syrup, and for the
+  signature ingredients whose catalog entries include them. Agave syrup and
+  any ingredient with no evidence or regulatory row has empty encyclopedia
+  lists. The catalog track stays future. Fixture rows in tests cover the read
+  contract.
 - **`claim_type` is an enum; `jurisdiction` is text.** The claim kinds are a
   closed list the UI groups by. Jurisdictions are open-ended (`…` in the
   [data model](../phases/data-model.md)), so adding one is a catalog row, not a

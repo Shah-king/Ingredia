@@ -1,4 +1,4 @@
-// Seed script: demo catalog for gluten, sweeteners, and artificial colors.
+// Seed script: demo catalog plus signature rows for six product categories.
 // Safe to re-run. Run via: pnpm db:seed. Creates no user.
 
 import { prisma } from "@project/db";
