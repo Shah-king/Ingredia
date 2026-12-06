@@ -7,8 +7,8 @@ Shipping is a merge, not a ritual performed by someone who remembers the steps.
 
 ## Purpose
 
-Check the application in CI and publish one versioned web image separately.
-Production migrations and rollout are separate from image publishing.
+Check the application in CI, publish one versioned web image, and deploy that
+image to an existing Azure VM after the matching main-branch CI run succeeds.
 
 ## Behavior
 
@@ -24,10 +24,52 @@ Production migrations and rollout are separate from image publishing.
   `ghcr.io/<lowercase-owner>/<lowercase-repo>/web:<commit-sha>` with
   `GITHUB_TOKEN`, using Buildx and GitHub Actions build caching.
 - Publishing runs serially with `cancel-in-progress: false`.
-- Azure login, migration-job checks, production migrations, Azure variables,
-  and the OIDC permission remain commented out. Publishing requires no Azure
-  account, credentials, or resources. The migration script remains available
-  for the later deployment work.
+- Image publishing itself needs no Azure credentials. A separate deployment
+  job runs only on main, after publication and successful push CI for that
+  exact commit. It skips rollout when main already points at a newer commit.
+- Deployment authenticates with Azure OIDC and invokes VM Run Command. The
+  GitHub identity trusts the repository's main-branch subject; the job does
+  not select a GitHub environment that changes that subject. Its Azure role
+  is scoped to the target VM. Personal SSH keys are not used by the workflow.
+- Deployment uses `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
+  `AZURE_SUBSCRIPTION_ID` secrets, plus `AZURE_RESOURCE_GROUP` and
+  `AZURE_VM_NAME` variables. Optional `AZURE_DEPLOY_DIRECTORY` and
+  `APP_ORIGIN` variables default to `/home/excsi/ingredia` and
+  `https://ingredia.studio`.
+- Optional `AZURE_BACKUP_KEEP` and `AZURE_MIN_FREE_GIB` variables default to
+  five completed backups and a 2 GiB minimum free-space threshold. Each must
+  be an integer from one through 9999; invalid values are rejected before
+  modifying the stack.
+- `.github/scripts/deploy-vm.sh` updates only the web and migration image
+  declarations in the VM's existing Compose file. Runtime credentials,
+  service configuration, the Compose project, and persistent volumes remain
+  owned by the VM. Rollout does not copy the repository's local defaults over
+  the server configuration or provision auth/storage resources.
+- The deployment pulls the selected image before taking a verified private
+  Postgres backup and applying pending migrations through Compose. Web and
+  migrations use the same full commit tag. The backup is stored in the
+  deployment directory's sibling `<directory-name>-backups` directory.
+- Backup cleanup runs before image downloads and after a new backup is
+  verified. It retains the newest configured number and always protects the
+  current pre-migration backup, including after a failed rollout or clock
+  correction. Cleanup recognizes only timestamped deployment `.dump` files
+  in the private backup directory; unrelated files, directories, and symlinks
+  are not deleted. An invalid or failed new backup does not replace a retained
+  completed backup.
+- Free space is checked before downloading and again before backing up. A
+  low-space result stops the update before migrations; this threshold is a
+  preflight check, not a quota on Docker image or database size. Deployment
+  does not prune images, containers, or volumes. Transient backup files are
+  removed if backup creation fails. Run Command receives the deployment
+  script for execution; no helper script is installed in the app directory.
+- Compose health, the running web image, and the public HTTPS health endpoint
+  are verified. A failed update restores the previous Compose text and
+  attempts to start the previous image. SQL migrations are never reversed.
+  Recovery requires expand-only migrations and can itself fail.
+- Deployments are serialized without cancellation of an active release. A
+  host lock also prevents overlapping executions of the deployment script.
+  The workflow requires an explicit success marker from Run Command, because
+  Azure accepting a command is not proof that the application deployed.
 - The web container starts the server without applying migrations.
 - Secrets are supplied at runtime; `.env.example` documents every variable.
   Container health checks point at `/api/health`.
@@ -72,17 +114,19 @@ Production migrations and rollout are separate from image publishing.
   public HTTPS and forwards the original host/protocol. Proxy provisioning,
   automated server updates, worker/OCR services, and managed database setup
   are separate work. No worker is needed for the current capture API flow.
-- Operations follow [run-compose](../runbooks/run-compose.md). VPS updates
-  are manual and can interrupt service; Compose does not provide a blue/green
-  rollout or automatic application rollback.
+- Operations follow [run-compose](../runbooks/run-compose.md). VM updates can
+  interrupt service. Compose does not provide a blue/green rollout; the
+  deployment script provides best-effort image recovery on a failed update.
 
 ## Boundaries
 
-The GitHub pipeline ends after testing and publishing the image. It does not
-connect to a server or run production migrations. Starting production Compose
-on a VPS runs migrations and starts web on that machine. Automated rollout,
-traffic switching, and Azure Container Apps deployment remain deferred.
-Google sign-in and the storage and worker behavior keep their own contracts.
+The GitHub pipeline updates an already-provisioned VM through its existing
+Compose stack. It does not create the VM, replace Caddy configuration, set up
+Google OAuth, upload application credentials, or migrate storage providers.
+The temporary VM preview can retain its explicitly selected local Compose
+stack; this does not change the real-storage contract of `compose.prod.yaml`.
+Traffic switching and Azure Container Apps deployment remain deferred. Google
+sign-in and the storage and worker behavior keep their own contracts.
 
 ## Error states
 
@@ -90,8 +134,13 @@ Google sign-in and the storage and worker behavior keep their own contracts.
 |---|---|
 | web cannot reach its database | health returns 503 and Compose reports it unhealthy |
 | application checks fail | CI fails; the independent publishing workflow is unaffected |
+| matching main push CI fails or does not finish within the gate timeout | deployment fails before contacting the VM |
+| a newer commit reaches main before rollout | the older image can publish, but its rollout is skipped |
 | image build or publish fails | publishing workflow fails; production database and web app are unchanged |
-| Compose migration fails | new web container is blocked; database changes are not automatically reverted |
+| pull or database backup fails | rollout stops before running migrations; the previous Compose configuration is restored |
+| disk space is below the configured threshold | old excess backups are cleaned up; the update stops before migrations if space remains insufficient |
+| Compose migration or health verification fails | the previous image configuration is restored and recovery is attempted; database changes are not automatically reverted |
+| Azure returns no deployment success marker | the workflow fails even if the Run Command API request succeeded |
 | production Compose variables are missing | configuration fails before starting services |
 
 ## Constraints & decisions
@@ -118,8 +167,17 @@ Google sign-in and the storage and worker behavior keep their own contracts.
 - Confirm CI has only the application checks job, with no Docker build,
   Compose startup, shell-script tests, or call to the publishing workflow.
 - Confirm publishing has push-to-main and manual triggers, uses the root-context
-  Dockerfile, and tags GHCR images with the triggering commit SHA. Azure steps
-  remain commented out and no Azure variables are required for publishing.
+  Dockerfile, and tags GHCR images with the triggering commit SHA. Publishing
+  requires no Azure settings; only the main-branch deployment job uses them.
+- Run `bash -n .github/scripts/deploy-vm.sh` to check Bash syntax. There is no
+  separate deployment test script; deployment, failure recovery, and retention
+  are verified through the operational drill.
+- Confirm the deployment job waits for matching push CI, skips superseded
+  commits, uses the published image output, and receives OIDC permission only
+  in the deployment job.
+- Drill a real image update and confirm migrations exit zero, the running web
+  image matches the selected tag, the HTTPS health endpoint reports `db: "ok"`,
+  and a private verified database backup exists before the update.
 - Drill local or VPS container startup, migrations, storage, and persistence
   manually using [run-compose](../runbooks/run-compose.md).
 
