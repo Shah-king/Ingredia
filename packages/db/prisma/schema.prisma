@@ -1,5 +1,6 @@
-// Camera tables plus Auth.js Account, Session, and VerificationToken.
-// Evidence, RegulatoryStatus, and stretch tables are future migrations.
+// Camera tables, Auth.js Account, Session, and VerificationToken, and the
+// encyclopedia Evidence and RegulatoryStatus tables. Stretch tables are later
+// migrations.
 // See docs/specs/auth.md and docs/specs/phases/data-model.md.
 
 generator client {
@@ -47,6 +48,18 @@ enum MatchStatus {
   matched
   unknown
   ambiguous
+}
+
+enum ClaimType {
+  safety
+  function
+  controversy
+}
+
+enum EvidenceStrength {
+  strong
+  moderate
+  limited
 }
 
 model User {
@@ -130,6 +143,9 @@ model Ingredient {
   profile IngredientProfile?
   flags   IngredientFlag[]
   items   CaptureItem[]
+
+  evidence           Evidence[]
+  regulatoryStatuses RegulatoryStatus[]
 }
 
 model IngredientAlias {
@@ -161,6 +177,40 @@ model IngredientFlag {
   flag       PreferenceFlag @relation(fields: [flagId], references: [id], onDelete: Restrict)
 
   @@id([ingredientId, flagId])
+}
+
+// Non-empty text and the jurisdiction format are CHECK constraints in
+// 0003_encyclopedia.sql. sourceQuote is internal-only: never returned by an
+// API. See docs/specs/encyclopedia/evidence-and-regulatory.md.
+model Evidence {
+  id           String           @id @default(cuid())
+  ingredientId String           @map("ingredient_id")
+  claimType    ClaimType        @map("claim_type")
+  summary      String
+  sourceQuote  String           @map("source_quote")
+  sourceUrl    String           @map("source_url")
+  publisher    String
+  strength     EvidenceStrength
+  publishedOn  DateTime?        @map("published_on") @db.Date
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([ingredientId])
+}
+
+model RegulatoryStatus {
+  id           String   @id @default(cuid())
+  ingredientId String   @map("ingredient_id")
+  jurisdiction String
+  statusText   String   @map("status_text")
+  authority    String
+  sourceUrl    String   @map("source_url")
+  sourceQuote  String   @map("source_quote")
+  asOfDate     DateTime @map("as_of_date") @db.Date
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([ingredientId, jurisdiction])
 }
 
 model Capture {

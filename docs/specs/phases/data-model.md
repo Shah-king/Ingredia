@@ -5,7 +5,7 @@ type: feature
 
 Field contract for Ingredia, as **legal subsets**: POC local, then cloud additions, then stretch additions. Do not implement the stretch graph in the first migration.
 
-When to build each subset, done-when, and Prisma **sequencing** (squash until first Azure `migrate deploy`, then append-only) are in [development-phases.md](./development-phases.md). This file does not contain migration SQL, the Auth.js route wiring, OCR, or the extension UI. The session behavior is in [auth.md](../auth.md). `Account`, `Session`, and `VerificationToken` are in the current schema. `Evidence`, `RegulatoryStatus`, and the stretch tables are future.
+When to build each subset, done-when, and Prisma **sequencing** (squash until first Azure `migrate deploy`, then append-only) are in [development-phases.md](./development-phases.md). This file does not contain migration SQL, the Auth.js route wiring, OCR, or the extension UI. The session behavior is in [auth.md](../auth.md). `Account`, `Session`, `VerificationToken`, `Evidence`, and `RegulatoryStatus` are in the current schema. The stretch tables are future.
 
 Later implementation uses Postgres + Prisma. Image **blob names** live in the database; bytes live in Azurite (POC / local stretch work) or Azure Blob (cloud). Do not store blob URLs as identity. See ADR-0006 on the `template` branch.
 
@@ -19,7 +19,7 @@ One Postgres schema, additive models. Cloud and stretch **add** tables and colum
 | `Ingredient`, `IngredientAlias`, `IngredientProfile`, `IngredientFlag` | POC |
 | `Capture` (camera fields), `CaptureItem`, `Favorite` | POC |
 | `Account`, `Session`, `VerificationToken` | Implemented |
-| `Evidence`, `RegulatoryStatus` | Cloud (future) |
+| `Evidence`, `RegulatoryStatus` | Implemented |
 | `Brand`, `Product`, `ProductIngredient`, `Retailer`, `ProductListing` | Stretch (future) |
 | `ExtensionVisit` | Stretch (future) |
 | Capture `page_url`, `retailer_id`, `product_id`; writing `source = extension` | Stretch (future) |
@@ -36,7 +36,7 @@ Private tables always filter `WHERE user_id = currentUser`. A user never lists, 
 |---|---|---|
 | PreferenceFlag | User, UserPreference | POC |
 | Ingredient, aliases, profile, ingredient flags | Capture, CaptureItem, Favorite | POC |
-| Evidence, RegulatoryStatus | Account | Evidence and RegulatoryStatus are future. Account is implemented |
+| Evidence, RegulatoryStatus | Account | Implemented |
 | Brand, Product, ProductIngredient, Retailer, ProductListing | ExtensionVisit | Stretch |
 
 Do not store passwords, age, `google_id` on User, goal-id arrays, or blob URLs.
@@ -199,21 +199,27 @@ Implemented, in `0002_auth.sql`. OAuth link. Unique `(provider, providerAccountI
 
 ### Evidence
 
-**Future.** Not in the current schema. 1:N on Ingredient.
+Implemented, in `0003_encyclopedia.sql`. 1:N on Ingredient. Full contract in [evidence and regulatory status](../encyclopedia/evidence-and-regulatory.md).
 
 - `ingredient_id` → Ingredient
-- `summary`
-- `source_url`
-- `published_on`
 - `claim_type`: `safety` | `function` | `controversy`
+- `summary`
+- `source_quote` (internal only)
+- `source_url`
+- `publisher`
+- `strength`: `strong` | `moderate` | `limited`
+- `published_on`
 
 ### RegulatoryStatus
 
-**Future.** Not in the current schema. 1:N. One ingredient, many countries. Legal in US and restricted in EU is two rows, not one string on the profile.
+Implemented, in `0003_encyclopedia.sql`. 1:N. One ingredient, many countries. Legal in US and restricted in EU is two rows, not one string on the profile.
 
 - `ingredient_id` → Ingredient
 - `jurisdiction` (`US` | `EU` | `CA` | …)
 - `status_text`
+- `authority`
+- `source_url`
+- `source_quote` (internal only)
 - `as_of_date`
 
 ### Cloud delete behavior
