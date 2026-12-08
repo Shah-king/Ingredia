@@ -6,7 +6,7 @@ Implemented. The evergreen summary is [`../auth.md`](../auth.md). The route trac
 
 - This contract is the identity track only. The label-text stub and the git-reviewed catalog stay outside it.
 - `DELETE /api/account/google` with no Google `Account` returns `{ error: { code: "not_found", message: "Google account not linked" } }`.
-- Auth.js `pages.signIn` and `pages.error` are both `/login`.
+- Auth.js `pages.signIn` and `pages.error` are both `/`.
 
 ## Problem and non-goals
 
@@ -20,10 +20,10 @@ One feature, slug `google-authjs-sessions`. A signed-in person is the Google dat
 - `packages/db/prisma/schema.prisma` — `Account`, `Session`, `VerificationToken`, and `User` relations only
 - new `packages/db/prisma/migrations/0002_auth.sql` — do not edit `0001_init.sql`
 - `apps/web/app/api/auth/[...nextauth]/route.ts`
-- `apps/web/app/login/page.tsx`
+- `apps/web/app/sign-in-action.ts`
 - `apps/web/app/api/account/google/route.ts`
 - `apps/web/middleware.ts`
-- `apps/web/app/page.tsx` — signed-out link, sign-out, and unlink around the existing preferences panel
+- `apps/web/app/page.tsx` — signed-out direct Google sign-in controls, sign-out, and unlink
 - `apps/migrate/src/seed.ts` — delete the `demo-user` upsert only
 - `tests/integration/auth-account.test.ts`
 - `.env.example` — names only: `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET`. Remove the `DEV_USER_ID` line. Do not edit `.env`
@@ -41,7 +41,7 @@ Existing tests stay green and keep mocking `@project/auth`: `tests/integration/c
 
 1. Migration. `routes` empty. Tables `Account`, `Session`, `VerificationToken`.
 2. `read-session`, `current-user-id`, and the Auth.js module mounted at `/api/auth/[...nextauth]`.
-3. `start-google-sign-in` and `complete-google-sign-in` on `/login`.
+3. `start-google-sign-in` and `complete-google-sign-in` on `/`.
 4. `guard-request`.
 5. `sign-out`, `unlink-google`, the landing states, and removal of the `demo-user` seed.
 
@@ -69,12 +69,12 @@ The browser talks to the Next.js server. The server reads and writes Postgres th
 
 ### read-session
 
-caller: the server render of `/` and of `/login`
+caller: the server render of `/`
 request: in-process `auth(): Promise<{ user: { id: string, name: string | null, email: string | null, image: string | null } } | null>`
-handler: Auth.js reads the session cookie, loads `Session` by `sessionToken`, and loads that `User`. A missing, unknown, or expired session returns null and does not throw. `/` when null renders a link to `/login` and does not call `currentUserId()`. `/` when a session exists renders the existing preferences panel, Sign out, and Unlink Google. `/login` when a session exists redirects to `/`.
+handler: Auth.js reads the session cookie, loads `Session` by `sessionToken`, and loads that `User`. A missing, unknown, or expired session returns null and does not throw. `/` when null renders the public landing with direct Google sign-in controls (plus `Sign-in failed` on `?error=...`) and does not call `currentUserId()`. `/` when a session exists renders the signed-in workspace, Sign out, and Unlink Google.
 stages: Client, Server, Session, User
 response: the session object above, or null
-screen: signed out, `/` shows the sign-in link and hides preferences, sign-out, and unlink. Signed in, `/` shows those controls. `/login` while signed in leaves for `/`. A database error renders the page error state with the sign-in link still available.
+screen: signed out, `/` shows direct Google sign-in controls and hides workspace navigation, sign-out, and unlink. Signed in, `/` shows those controls. A database error renders the page error state with the sign-in controls still available.
 diagram:
 
 ```mermaid
@@ -115,10 +115,10 @@ sequenceDiagram
 
 caller: every document and API request, in `apps/web/middleware.ts`
 request: in-process cookie check. The middleware reads `authjs.session-token` or `__Secure-authjs.session-token`. It does not import `@project/auth` or Prisma.
-handler: skip `/`, `/login`, `/api/health`, `/api/auth/*`, `/_next`, static files, and favicon. A missing cookie on any other page redirects to `/login`. A missing cookie on any other API returns 401. A present cookie continues. The Node handler still runs `current-user-id`.
+handler: skip `/`, `/api/health`, `/api/auth/*`, `/_next`, static files, and favicon. A missing cookie on any other page redirects to `/`. A missing cookie on any other API returns 401. A present cookie continues. The Node handler still runs `current-user-id`.
 stages: Client, Server, Cookie
-response: continue, or `307` to `/login`, or `401` `{ error: { code: "unauthorized", message: "A signed-in user is required" } }`
-screen: a public page renders. A gated page with no cookie shows `/login`. A gated API with no cookie shows the 401 JSON. A stale cookie still reaches the handler, which answers through its existing catch.
+response: continue, or `307` to `/`, or `401` `{ error: { code: "unauthorized", message: "A signed-in user is required" } }`
+screen: a public page renders. A gated page with no cookie redirects to `/`. A gated API with no cookie shows the 401 JSON. A stale cookie still reaches the handler, which answers through its existing catch.
 diagram:
 
 ```mermaid
@@ -133,12 +133,12 @@ sequenceDiagram
 
 ### start-google-sign-in
 
-caller: the Sign in with Google button on `/login`
-request: in-process `signIn("google")` from a server action. No second argument. Scopes are the defaults `openid`, `email`, and `profile`.
+caller: sign-in controls on `/`
+request: in-process `signIn("google", { redirectTo: "/" })` from a server action. Scopes are the defaults `openid`, `email`, and `profile`.
 handler: Auth.js redirects the browser to Google's authorization URL. No `User`, `Account`, or `Session` row is written in this step.
 stages: Client, Server, Google
 response: redirect to Google
-screen: the person sees Google's account chooser. If Google or the client config rejects the start, the browser returns to `/login` and the page shows `Sign-in failed`. The button remains.
+screen: the person sees Google's account chooser. If Google or the client config rejects the start, the browser returns to `/?error=...` and `/` shows `Sign-in failed`. The sign-in controls remain.
 diagram:
 
 ```mermaid
@@ -146,7 +146,7 @@ sequenceDiagram
   participant Client
   participant Server
   participant Google
-  Client->>Server: signIn("google")
+  Client->>Server: signIn("google", { redirectTo: "/" })
   Server->>Google: authorization redirect
   Google-->>Client: account chooser
 ```
@@ -157,8 +157,8 @@ caller: Google redirecting the browser back
 request: `GET /api/auth/callback/google?code={string}&state={string}`
 handler: exchange the code with Google. Look up `Account` by `provider = "google"` and `providerAccountId`. If that pair exists, load its `User`. If it does not, and no `User` already has this email, insert `User` (`name`, `email`, `image` from the profile) and `Account` (`type` `oauth`, `provider` `google`, `providerAccountId` the Google account id, plus the adapter token fields). If the email already belongs to a `User` and this Google pair has no `Account`, write nothing. Then, on success, insert `Session` and set the session cookie. Do not merge on email.
 stages: Client, Server, Google, Account, User, Session
-response: `302` to `/login` on success (the page that called `signIn`), or `302` to `/login?error=...` on failure
-screen: `/login` sees the session and redirects to `/`, which renders the signed-in landing. Failure writes no rows, sets no cookie, and `/login` shows `Sign-in failed` with the button still there. Two Google accounts with different emails become two users. The same pair always returns the same user.
+response: `302` to `/` on success, or `302` to `/?error=...` on failure
+screen: `/` sees the session and renders the signed-in workspace. Failure writes no rows, sets no cookie, and `/` shows `Sign-in failed` with the sign-in controls still there. Two Google accounts with different emails become two users. The same pair always returns the same user.
 diagram:
 
 ```mermaid
@@ -178,7 +178,7 @@ sequenceDiagram
     Server->>Account: insert Account
   end
   Server->>Session: insert Session
-  Session-->>Client: 302 /login plus session cookie
+  Session-->>Client: 302 / plus session cookie
 ```
 
 ### sign-out
@@ -210,7 +210,7 @@ request: `DELETE /api/account/google` with no body
 handler: `currentUserId()`, then `unlinkGoogleAccount(userId)`, which runs `account.deleteMany({ where: { userId, provider: "google" } })`. The delete does not touch `User`, `Session`, `Capture`, or `Favorite`. This path is outside `/api/auth`, so `guard-request` requires a cookie.
 stages: Client, Server, Session, Account
 response: `204` empty when a row was deleted. `404` `{ error: { code: "not_found", message: "Google account not linked" } }` when none. `401` `{ error: { code: "unauthorized", message: "A signed-in user is required" } }` when `currentUserId()` throws.
-screen: success stays on `/`, still signed in, and the button shows Google unlinked. Captures that belong to this user still belong to this user. A `404` stays on `/` signed in and shows the not-linked message. A `401` shows the signed-out landing because the cookie was already missing. A later sign-in with the same Google account does not find this user: the pair is gone, email does not merge, and the old email is still on this `User`, so the callback writes nothing and `/login` shows `Sign-in failed`.
+screen: success stays on `/`, still signed in, and the button shows Google unlinked. Captures that belong to this user still belong to this user. A `404` stays on `/` signed in and shows the not-linked message. A `401` shows the signed-out landing because the cookie was already missing. A later sign-in with the same Google account does not find this user: the pair is gone, email does not merge, and the old email is still on this `User`, so the callback writes nothing and `/` shows `Sign-in failed`.
 diagram:
 
 ```mermaid
@@ -272,19 +272,19 @@ flowchart LR
 
 Traces: `start-google-sign-in`, `complete-google-sign-in`, `read-session`.
 
-1. Screen: `/login` shows Sign in with Google. If `read-session` returns a session, the page redirects to `/`.
-2. Request: `start-google-sign-in`, `signIn("google")`.
+1. Screen: signed-out `/` shows direct Google sign-in controls.
+2. Request: `start-google-sign-in`, `signIn("google", { redirectTo: "/" })`.
 3. Handler: Auth.js sends the browser to Google. No database write.
 4. Tables: none.
 5. Response: redirect to Google.
-6. Screen: the Google account chooser. A rejected start returns to `/login` with `Sign-in failed`.
+6. Screen: the Google account chooser. A rejected start returns to `/?error=...` with `Sign-in failed`.
 
 1. Screen: Google sends the browser back.
 2. Request: `complete-google-sign-in`, `GET /api/auth/callback/google?code&state`.
 3. Handler: exchange the code. Create `User` and `Account` only when the Google pair is new and the email is free. Insert `Session` on success.
 4. Tables: `Account` is unique on `(provider, providerAccountId)`. `User.email` stays unique. Email never attaches a new Google account to an existing user.
-5. Response: `302` to `/login`, with the session cookie on success.
-6. Screen: `read-session` on `/login` redirects to `/`. Failure shows `Sign-in failed` and leaves the tables unchanged.
+5. Response: `302` to `/`, with the session cookie on success, or `302` to `/?error=...` on failure.
+6. Screen: `read-session` on `/` renders the signed-in workspace. Failure shows `Sign-in failed` on `/` and leaves the tables unchanged.
 
 ### Open the app
 
@@ -294,15 +294,15 @@ Traces: `guard-request`, `read-session`, `current-user-id`.
 2. Request: `guard-request` on the document request.
 3. Handler: public paths skip the cookie check. Any other page without the cookie redirects.
 4. Tables: none. The middleware does not touch Postgres.
-5. Response: continue, or `307` to `/login`.
-6. Screen: `/` then runs `read-session`. Null shows the sign-in link. A session shows the preferences panel, Sign out, and Unlink Google.
+5. Response: continue, or `307` to `/`.
+6. Screen: `/` then runs `read-session`. Null shows the signed-out landing with direct Google sign-in controls. A session shows the signed-in workspace, Sign out, and Unlink Google.
 
 1. Screen: the preferences panel, or any existing API control, calls a non-public API.
 2. Request: `guard-request`, then the handler calls `current-user-id`.
 3. Handler: a missing cookie returns 401 from the middleware. A present cookie continues, and `currentUserId()` returns the session user id or throws.
 4. Tables: `Session` and `User` are read. Capture and preference queries stay in their current handlers and stay scoped by the returned id.
 5. Response: the existing handler's body, or middleware `401`.
-6. Screen: the panel shows its current empty, loaded, or error state. A 401 leaves the person on `/login` only when the request was a document navigation.
+6. Screen: the panel shows its current empty, loaded, or error state. A 401 leaves the person on `/` only when the request was a document navigation.
 
 ### Sign out
 
@@ -313,7 +313,7 @@ Traces: `sign-out`, `read-session`.
 3. Handler: delete this `Session` and clear the cookie.
 4. Tables: `Session` for this token is gone. `User` and `Account` remain.
 5. Response: redirect to `/`.
-6. Screen: `read-session` returns null and `/` shows the sign-in link.
+6. Screen: `read-session` returns null and `/` shows the signed-out landing.
 
 ### Unlink Google
 
@@ -324,7 +324,7 @@ Traces: `unlink-google`, `read-session`.
 3. Handler: `currentUserId()`, then delete `Account` rows for this user and `provider = "google"`.
 4. Tables: the Google `Account` is gone. `User`, `Session`, captures, and favorites stay. `Favorite.user_id` remains the capture owner.
 5. Response: `204`, `404`, or `401`.
-6. Screen: `204` and `404` stay on signed-in `/`. `204` shows Google unlinked. `404` shows the not-linked message. The session still loads this user. After a later sign-out, the same Google account cannot reattach, and `/login` shows `Sign-in failed`.
+6. Screen: `204` and `404` stay on signed-in `/`. `204` shows Google unlinked. `404` shows the not-linked message. The session still loads this user. After a later sign-out, the same Google account cannot reattach, and `/` shows `Sign-in failed`.
 
 ## Data model
 
@@ -380,11 +380,11 @@ Unique `(identifier, token)`.
 
 | id | call | request | response | errors | caller | stages |
 | --- | --- | --- | --- | --- | --- | --- |
-| read-session | `auth()` | no args; session cookie | `{ user: { id, name, email, image } }` or null | database failure shows the page error state | `/` and `/login` server render | Client, Server, Session, User |
+| read-session | `auth()` | no args; session cookie | `{ user: { id, name, email, image } }` or null | database failure shows the page error state | `/` server render | Client, Server, Session, User |
 | current-user-id | `currentUserId()` | no args; session cookie | `string` user id | throw when the session is missing, unknown, or expired | existing non-public route handlers | Client, Server, Session, User |
-| guard-request | middleware cookie check | `authjs.session-token` or `__Secure-authjs.session-token` | continue | `307` `/login` for a gated page; `401` `unauthorized` for a gated API | every document and API request | Client, Server, Cookie |
-| start-google-sign-in | `signIn("google")` | no second argument | redirect to Google | `/login` shows `Sign-in failed` | Sign in with Google on `/login` | Client, Server, Google |
-| complete-google-sign-in | `GET /api/auth/callback/google` | `code: string`, `state: string` | `302` `/login` and session cookie | `302` `/login?error=...`, no rows written | Google redirect | Client, Server, Google, Account, User, Session |
+| guard-request | middleware cookie check | `authjs.session-token` or `__Secure-authjs.session-token` | continue | `307` `/` for a gated page; `401` `unauthorized` for a gated API | every document and API request | Client, Server, Cookie |
+| start-google-sign-in | `signIn("google", { redirectTo: "/" })` | `{ redirectTo: "/" }` | redirect to Google | `/` shows `Sign-in failed` | sign-in controls on `/` | Client, Server, Google |
+| complete-google-sign-in | `GET /api/auth/callback/google` | `code: string`, `state: string` | `302` `/` and session cookie | `302` `/?error=...`, no rows written | Google redirect | Client, Server, Google, Account, User, Session |
 | sign-out | `signOut()` | session cookie | redirect `/` | signed-out `/` when the session is already gone | Sign out on `/` | Client, Server, Session, Cookie |
 | unlink-google | `DELETE /api/account/google` | no body | `204` empty | `404` `not_found`; `401` `unauthorized` | Unlink Google on `/` | Client, Server, Session, Account |
 
@@ -392,17 +392,16 @@ Unique `(identifier, token)`.
 
 | screen | calls |
 | --- | --- |
-| `/` signed out | `guard-request`, `read-session` |
+| `/` signed out | `guard-request`, `read-session`, `start-google-sign-in` |
 | `/` signed in | `guard-request`, `read-session`, `sign-out`, `unlink-google` |
-| `/login` | `guard-request`, `read-session`, `start-google-sign-in` |
 | Google account chooser | `start-google-sign-in`, then `complete-google-sign-in` |
 | existing non-public API | `guard-request`, `current-user-id` |
 
-The preferences panel stays mounted on signed-in `/`. Its routes are outside this catalog.
+The preferences panel stays mounted on signed-in `/preferences`. Its routes are outside this catalog.
 
 ## Auth
 
-Public: `/`, `/login`, `/api/health`, `/api/auth/*`, plus `/_next`, static files, and favicon. Every other page without a session cookie redirects to `/login`. Every other API without a session cookie returns 401. A cookie is not proof: `currentUserId()` still loads the `Session` row.
+Public: `/`, `/api/health`, `/api/auth/*`, plus `/_next`, static files, and favicon. Every other page without a session cookie redirects to `/`. Every other API without a session cookie returns 401. A cookie is not proof: `currentUserId()` still loads the `Session` row.
 
 Google creates the user on first sign-in. The account pair is the only link back to that user. Unlink removes that link and keeps the session. Tests that mock `@project/auth` keep mocking `currentUserId`.
 
@@ -410,11 +409,11 @@ Google creates the user on first sign-in. The account pair is the only link back
 
 | what the person sees | when |
 | --- | --- |
-| `/` with a link to `/login` | no session |
-| `/` with preferences, Sign out, and Unlink Google | session present |
+| `/` with direct Google sign-in controls | no session |
+| `/` with workspace navigation, Sign out, and Unlink Google | session present |
 | Google account chooser | Sign in with Google |
-| `/login` with `Sign-in failed` | Google, the client config, the callback, or an email already on a user rejects sign-in |
-| `/login` | a gated page has no session cookie |
+| `/` with `Sign-in failed` | Google, the client config, the callback, or an email already on a user rejects sign-in |
+| `/` | a gated page has no session cookie |
 | JSON `401` `unauthorized` / `A signed-in user is required` | a gated API has no session cookie, or unlink's `currentUserId()` throws |
 | `/` still signed in, Google unlinked | unlink deleted a row |
 | `/` still signed in, Google account not linked | unlink found no row |

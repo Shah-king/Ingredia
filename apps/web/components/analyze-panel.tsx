@@ -184,16 +184,16 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
 
   if (captures.length === 0) {
     return (
-      <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center space-y-4 shadow-sm">
-        <h2 className="text-lg font-semibold text-neutral-900">No Pictures Available to Analyze</h2>
-        <p className="text-sm text-neutral-600 max-w-md mx-auto">
+      <div className="rounded-xl border border-forest bg-forest p-8 text-center space-y-4 shadow-sm">
+        <h2 className="text-lg font-semibold text-white">No Pictures Available to Analyze</h2>
+        <p className="text-sm text-white max-w-md mx-auto">
           You haven't captured any ingredient label photos yet. Go to the Capture tab to snap or
           upload your first picture.
         </p>
         <div>
           <a
             href="/capture"
-            className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+            className="inline-flex cursor-pointer items-center rounded-md bg-white px-4 py-2 text-sm font-bold text-forest shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-ivory hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transform-none"
           >
             Go to Capture Tab &rarr;
           </a>
@@ -221,16 +221,16 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
   return (
     <div className="space-y-8">
       {/* 1. Picture Selection Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-forest bg-forest p-5 shadow-sm">
         <div className="flex items-center gap-3">
-          <label htmlFor="capture-select" className="text-sm font-semibold text-neutral-800">
+          <label htmlFor="capture-select" className="text-sm font-semibold text-white">
             Select Picture:
           </label>
           <select
             id="capture-select"
             value={selectedCaptureId ?? ""}
             onChange={(e) => setSelectedCaptureId(e.target.value)}
-            className="rounded-md border border-neutral-300 bg-neutral-50 px-3 py-1.5 text-sm font-medium text-neutral-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+            className="rounded-md border border-white bg-white px-3 py-1.5 text-sm font-bold text-forest focus:border-lime focus:outline-none focus:ring-2 focus:ring-white"
           >
             {captures.map((c) => (
               <option key={c.id} value={c.id}>
@@ -246,11 +246,11 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
             type="button"
             disabled={analyzing || loadingDetail || !selectedCaptureId}
             onClick={() => void handleAnalyze()}
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-white bg-white px-4 py-2 text-sm font-bold text-forest shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-ivory hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none"
           >
             {analyzing ? (
               <>
-                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-forest border-t-transparent" />
                 Scanning & Processing...
               </>
             ) : isProcessed ? (
@@ -279,28 +279,22 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
       {/* 2. Photo Display & Scanned Text Section */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         {/* Left column of the right pane: The Selected Picture */}
-        <section className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+        <section className="space-y-3 rounded-xl border border-forest bg-forest p-5 shadow-sm">
+          <div className="flex items-center justify-between border-b border-white/25 pb-3">
             <div>
-              <h2 className="text-base font-semibold text-neutral-900 truncate" title={fileName}>
+              <h2 className="text-base font-semibold text-white truncate" title={fileName}>
                 {fileName}
               </h2>
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-white">
                 {date} at {time}
               </p>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
-                isProcessed
-                  ? "bg-green-100 text-green-800"
-                  : "bg-neutral-100 text-neutral-700"
-              }`}
-            >
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-forest capitalize">
               {selectedCapture?.status ?? "uploaded"}
             </span>
           </div>
 
-          <div className="relative flex min-h-[300px] max-h-[500px] w-full items-center justify-center overflow-hidden rounded-lg bg-neutral-100 border border-neutral-200">
+          <div className="relative flex min-h-[300px] max-h-[500px] w-full items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-white">
             {selectedCapture?.blobName ? (
               <img
                 src={`/api/captures/${selectedCapture.id}/image`}
@@ -308,18 +302,18 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                 className="max-h-[500px] w-full object-contain"
               />
             ) : (
-              <div className="text-center p-8 text-neutral-400">
-                <p className="text-sm">No image preview available</p>
+              <div className="text-center p-8 text-forest">
+                <p className="text-sm font-semibold">No image preview available</p>
               </div>
             )}
           </div>
         </section>
 
         {/* Right column of the right pane: The Extracted Text Box */}
-        <section className="flex flex-col space-y-3 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
-          <div className="border-b border-neutral-100 pb-3">
-            <h2 className="text-base font-semibold text-neutral-900">Extracted Scanned Text</h2>
-            <p className="text-xs text-neutral-500">
+        <section className="flex flex-col space-y-3 rounded-xl border border-forest bg-forest p-5 shadow-sm">
+          <div className="border-b border-white/25 pb-3">
+            <h2 className="text-base font-semibold text-white">Extracted Scanned Text</h2>
+            <p className="text-xs text-white">
               Raw text recognized on the product ingredient label via OCR.
             </p>
           </div>
@@ -339,7 +333,7 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                   ? "No text recognized on this label."
                   : "No text scanned yet. Click 'Analyze Photo' above to scan and extract text from this picture."
               }
-              className="w-full flex-1 min-h-[220px] rounded-lg border border-neutral-300 bg-neutral-50 p-3.5 font-mono text-sm text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full flex-1 min-h-[220px] rounded-lg border border-white/40 bg-white p-3.5 font-mono text-sm text-forest placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-white"
             />
           </div>
 
@@ -351,7 +345,7 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                   void navigator.clipboard.writeText(rawText);
                   setToast({ message: "Text copied to clipboard!", type: "success" });
                 }}
-                className="inline-flex items-center rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                className="inline-flex cursor-pointer items-center rounded-md border border-white bg-white px-3 py-1.5 text-xs font-bold text-forest shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-ivory hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transform-none"
               >
                 Copy Text
               </button>
@@ -362,15 +356,15 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
 
       {/* 3. Analyzed Ingredients & Preference Alerts */}
       {isProcessed && selectedCapture && (
-        <section className="space-y-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3">
+        <section className="space-y-4 rounded-xl border border-forest bg-forest p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/25 pb-3">
             <div>
-              <h2 className="text-lg font-semibold text-neutral-900">Ingredient Breakdown</h2>
-              <p className="text-sm text-neutral-500">
+              <h2 className="text-lg font-semibold text-white">Ingredient Breakdown</h2>
+              <p className="text-sm text-white">
                 Matched against your encyclopedia and dietary preferences.
               </p>
             </div>
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+            <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-forest">
               {selectedCapture.items.length} items parsed
             </span>
           </div>
@@ -402,9 +396,9 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
           )}
 
           {/* Parsed Ingredients List */}
-          <div className="overflow-hidden rounded-lg border border-neutral-200">
+          <div className="overflow-hidden rounded-lg border border-white/25 bg-white">
             <table className="min-w-full divide-y divide-neutral-200 text-sm">
-              <thead className="bg-neutral-50 text-left font-semibold text-neutral-700">
+              <thead className="bg-ivory text-left font-bold text-forest">
                 <tr>
                   <th className="px-4 py-3">#</th>
                   <th className="px-4 py-3">Ingredient on Label</th>
@@ -419,15 +413,15 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                   return (
                     <tr
                       key={item.sortOrder}
-                      className={hasAlert ? "bg-amber-50/50" : "hover:bg-neutral-50"}
+                      className={hasAlert ? "bg-amber-50/50" : "hover:bg-ivory"}
                     >
-                      <td className="px-4 py-3 text-neutral-400 font-mono text-xs">
+                      <td className="px-4 py-3 text-neutral-500 font-mono text-xs">
                         {item.sortOrder + 1}
                       </td>
-                      <td className="px-4 py-3 font-medium text-neutral-900">
+                      <td className="px-4 py-3 font-semibold text-forest">
                         {item.rawToken}
                       </td>
-                      <td className="px-4 py-3 text-neutral-700">
+                      <td className="px-4 py-3 text-forest">
                         {item.ingredient ? (
                           <div>
                             <span className="font-semibold">{item.ingredient.displayName}</span>

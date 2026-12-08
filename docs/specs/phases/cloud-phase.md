@@ -29,7 +29,7 @@ Identity is implemented. Hosting, encyclopedia schema, and catalog depth are fut
 
 | Track | Status | Owns | Does not edit | Adds |
 |---|---|---|---|---|
-| Identity | Implemented | `packages/auth`, `/login`, `/api/auth/*`, `docs/specs/auth.md` | Capture matching, catalog files, deploy workflows | Auth.js `Account`, `Session`, `VerificationToken` |
+| Identity | Implemented | `packages/auth`, `/`, `/api/auth/*`, `docs/specs/auth.md` | Capture matching, catalog files, deploy workflows | Auth.js `Account`, `Session`, `VerificationToken` |
 | Hosting | Future | Deploy workflow, host secrets, `DATABASE_URL`, `AZURE_STORAGE_CONNECTION_STRING` | `schema.prisma`, domain packages, catalog files | Azure Postgres, Azure Blob, Container Apps |
 | Encyclopedia schema | Future | `Evidence`, `RegulatoryStatus`, those fields on capture read | Auth, catalog content files, deploy workflows | The cloud tables in the data model |
 | Catalog | Future | `apps/migrate/src/catalog/`, loaded from `apps/migrate/src/seed.ts` | `schema.prisma`, `packages/auth`, deploy workflows | Rows for the tables that already exist, then evidence and regulatory rows |
@@ -40,7 +40,7 @@ Identity is implemented. Hosting, encyclopedia schema, and catalog depth are fut
 
 **Implemented.** The session is the only identity. The contract is [auth.md](../auth.md).
 
-Callers keep `const userId = await currentUserId()`. Tests that mock `@project/auth` keep mocking that function. Public routes are `/`, `/login`, `/api/health`, and `/api/auth/*`. Other API calls without a session cookie return 401. Other pages without a session cookie redirect to `/login`. `x-user-id`, `DEV_USER_ID`, and `ALLOW_DEV_IDENTITY` are gone.
+Callers keep `const userId = await currentUserId()`. Tests that mock `@project/auth` keep mocking that function. Public routes are `/`, `/api/health`, and `/api/auth/*`. Other API calls without a session cookie return 401. Other pages without a session cookie redirect to `/`. `x-user-id`, `DEV_USER_ID`, and `ALLOW_DEV_IDENTITY` are gone.
 
 Google sign-in creates or loads a `User`. Unlink deletes the Google `Account` and leaves the user, the session, and their captures. The verify drills are in [auth.md](../auth.md).
 

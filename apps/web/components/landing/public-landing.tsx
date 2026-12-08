@@ -1,17 +1,19 @@
+import { signInWithGoogle } from "../../app/sign-in-action";
 import { CategoryDiscovery, IngredientDiscovery } from "./discovery";
 import { IngredientDemo } from "./ingredient-demo";
 import { Brand, PublicNavigation } from "./public-navigation";
 
-export function PublicLanding() {
+export function PublicLanding({ signInFailed = false }: { signInFailed?: boolean } = {}) {
   return <>
     <a className="skip-link" href="#main-content">Skip to content</a>
     <PublicNavigation />
     <main id="main-content">
+      {signInFailed ? <div className="site-container"><p role="alert" className="signin-alert">Sign-in failed</p></div> : null}
       <section className="site-container landing-hero" aria-labelledby="hero-title">
         <div className="hero-copy"><p className="eyebrow"><span className="little-star" aria-hidden="true">✳</span> A little knowledge changes everything.</p>
           <h1 id="hero-title">Know what goes<br /> into your <span className="word-highlight">life.</span></h1>
           <p className="hero-description">From your morning cereal to your favorite skincare products, Ingredia helps you understand what’s really inside the products you use every day.</p>
-          <div className="button-row"><a href="/login" className="button button-forest">Scan a product <span aria-hidden="true">↗</span></a><a href="#ingredient-example" className="button button-outline">Try an example <span aria-hidden="true">→</span></a></div>
+          <div className="button-row"><form action={signInWithGoogle}><button type="submit" className="button button-forest">Scan a product <span aria-hidden="true">↗</span></button></form><a href="#ingredient-example" className="button button-outline">Try an example <span aria-hidden="true">→</span></a></div>
           <p className="hero-footnote"><span aria-hidden="true">◎</span> Complex ingredients. Simple explanations.</p>
         </div>
         <IngredientDemo />
@@ -31,7 +33,7 @@ export function PublicLanding() {
         <article><span>02</span><div><h3>Your preferences. Your perspective.</h3><p>Signed-in preferences highlight matching ingredient flags. Context and product category still matter.</p></div></article>
         <article><span>03</span><div><h3>Honest about what we know.</h3><p>Coverage is growing. Unknown matches stay unknown, and a label alone cannot describe a product’s overall safety.</p></div></article>
       </div><p className="education-note">Ingredia provides educational information, not professional medical advice. The examples on this page are illustrative, not a complete ingredient reference.</p></section>
-      <section className="final-cta"><div className="site-container"><p className="eyebrow">A little clarity goes a long way.</p><h2>Your products shouldn’t<br />be a mystery.</h2><p>Start understanding the ingredients behind the products you use every day.</p><div className="button-row"><a href="/login" className="button button-lime">Scan a product <span aria-hidden="true">↗</span></a><a href="#ingredient-example" className="button button-light-outline">Try an example <span aria-hidden="true">→</span></a></div></div></section>
+      <section className="final-cta"><div className="site-container"><p className="eyebrow">A little clarity goes a long way.</p><h2>Your products shouldn’t<br />be a mystery.</h2><p>Start understanding the ingredients behind the products you use every day.</p><div className="button-row"><form action={signInWithGoogle}><button type="submit" className="button button-lime">Scan a product <span aria-hidden="true">↗</span></button></form><a href="#ingredient-example" className="button button-light-outline">Try an example <span aria-hidden="true">→</span></a></div></div></section>
     </main>
     <footer className="site-container site-footer"><Brand /><p>A little knowledge changes everything.</p><a href="#about">Our approach ↑</a></footer>
   </>;

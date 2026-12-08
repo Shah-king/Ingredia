@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ captureId?: string }> }) {
   const session = await auth();
-  if (!session) redirect("/login");
+  if (!session) redirect("/");
   const { captureId } = await searchParams;
   return <WorkspaceShell active="/analyze" name={session.user.name}>
     <header className="workspace-page-heading"><p className="eyebrow">Your workspace</p><h1>Analyze ingredients</h1></header>

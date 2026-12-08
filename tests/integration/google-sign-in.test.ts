@@ -9,7 +9,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 const authPackageLink = fileURLToPath(new URL("../../node_modules/@project/auth", import.meta.url));
 if (!existsSync(authPackageLink)) {
   mkdirSync(dirname(authPackageLink), { recursive: true });
-  symlinkSync(fileURLToPath(new URL("../../packages/auth", import.meta.url)), authPackageLink, "dir");
+  symlinkSync(
+    fileURLToPath(new URL("../../packages/auth", import.meta.url)),
+    authPackageLink,
+    process.platform === "win32" ? "junction" : "dir",
+  );
 }
 
 const requireFromAuth = createRequire(new URL("../../packages/auth/package.json", import.meta.url));
@@ -163,11 +167,12 @@ globalThis.fetch = async (input, init) => {
 
 type PrismaClient = import("@project/db").PrismaClient;
 let prisma: PrismaClient;
-let signIn: ((provider: string) => Promise<unknown>) | undefined;
+let signIn: ((provider: string, options?: { redirectTo?: string }) => Promise<unknown>) | undefined;
 let GET: ((request: Request) => Promise<Response>) | undefined;
 
 const loginPagePath = fileURLToPath(new URL("../../apps/web/app/login/page.tsx", import.meta.url));
-const compiledLoginPage = fileURLToPath(new URL("../../apps/web/.google-sign-in-page.mjs", import.meta.url));
+const homePagePath = fileURLToPath(new URL("../../apps/web/app/page.tsx", import.meta.url));
+const compiledHomePage = fileURLToPath(new URL("../../apps/web/.google-sign-in-page.mjs", import.meta.url));
 
 function resetRequest() {
   headerJar.clear();
@@ -175,7 +180,7 @@ function resetRequest() {
   headerJar.set("host", "localhost:3000");
   headerJar.set("x-forwarded-host", "localhost:3000");
   headerJar.set("x-forwarded-proto", "http");
-  headerJar.set("referer", "http://localhost:3000/login");
+  headerJar.set("referer", "http://localhost:3000/");
 }
 
 function redirectUrlOf(error: unknown) {
@@ -215,18 +220,19 @@ async function counts() {
   return { users, accounts, sessions };
 }
 
-async function startGoogleSignIn() {
+async function startGoogleSignIn(referer = "http://localhost:3000/") {
   resetRequest();
+  headerJar.set("referer", referer);
   tokenRequests.length = 0;
-  expect(signIn, 'signIn("google")').toEqual(expect.any(Function));
+  expect(signIn, 'signIn("google", { redirectTo: "/" })').toEqual(expect.any(Function));
   try {
-    await signIn!("google");
+    await signIn!("google", { redirectTo: "/" });
   } catch (error) {
     const url = new URL(redirectUrlOf(error));
     lastNonce = url.searchParams.get("nonce");
     return url;
   }
-  throw new Error('signIn("google") did not redirect');
+  throw new Error('signIn("google", { redirectTo: "/" }) did not redirect');
 }
 
 async function callback(code: string, state: string) {
@@ -246,9 +252,9 @@ async function callback(code: string, state: string) {
   );
 }
 
-async function finishGoogleSignIn(code: string, profile: Profile) {
+async function finishGoogleSignIn(code: string, profile: Profile, referer = "http://localhost:3000/") {
   profiles.set(code, profile);
-  const authorization = await startGoogleSignIn();
+  const authorization = await startGoogleSignIn(referer);
   const state = authorization.searchParams.get("state") ?? "state";
   const response = await callback(code, state);
   return { authorization, response };
@@ -264,14 +270,15 @@ function loadEsbuild() {
   };
 }
 
-async function loadLoginPage() {
-  expect(existsSync(loginPagePath), "/login is not implemented").toBe(true);
+async function loadHomePage() {
+  expect(existsSync(loginPagePath), "/login intermediary page must be removed").toBe(false);
+  expect(existsSync(homePagePath), "/ is not implemented").toBe(true);
   const emptyShim = fileURLToPath(new URL("../../apps/web/.empty-shim.mjs", import.meta.url));
   writeFileSync(emptyShim, "export {};\n");
   const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
   await loadEsbuild().build({
-    entryPoints: [loginPagePath],
-    outfile: compiledLoginPage,
+    entryPoints: [homePagePath],
+    outfile: compiledHomePage,
     bundle: true,
     format: "esm",
     platform: "node",
@@ -280,7 +287,7 @@ async function loadLoginPage() {
     loader: { ".css": "empty" },
     plugins: [
       {
-        name: "login-page-externals",
+        name: "home-page-externals",
         setup(build: {
           onResolve: (
             options: { filter: RegExp },
@@ -299,8 +306,8 @@ async function loadLoginPage() {
       },
     ],
   });
-  const imported = (await import(`${compiledLoginPage}?ts=${Date.now()}`)) as {
-    default: (props: { searchParams: Promise<Record<string, string | undefined>> }) => Promise<unknown>;
+  const imported = (await import(`${compiledHomePage}?ts=${Date.now()}`)) as {
+    default: (props?: { searchParams?: Promise<Record<string, string | undefined>> }) => Promise<unknown>;
   };
   return imported.default;
 }
@@ -349,7 +356,7 @@ beforeAll(async () => {
   const db = await import("@project/db");
   prisma = db.prisma;
   const auth = (await import("@project/auth")) as {
-    signIn?: (provider: string) => Promise<unknown>;
+    signIn?: (provider: string, options?: { redirectTo?: string }) => Promise<unknown>;
     handlers?: { GET?: (request: Request) => Promise<Response> };
   };
   signIn = auth.signIn;
@@ -370,7 +377,7 @@ afterAll(() => {
   nextHeaders.headers = originalHeaders;
   nextHeaders.cookies = originalCookies;
   globalThis.fetch = originalFetch;
-  rmSync(compiledLoginPage, { force: true });
+  rmSync(compiledHomePage, { force: true });
   rmSync(fileURLToPath(new URL("../../apps/web/.empty-shim.mjs", import.meta.url)), { force: true });
 });
 
@@ -388,7 +395,7 @@ describe("google sign-in invariant", () => {
 
     expect(response.status).toBe(302);
     const location = locationOf(response);
-    expect(location.pathname).toBe("/login");
+    expect(location.pathname).toBe("/");
     expect(location.searchParams.get("error")).toEqual(expect.any(String));
     expect(sessionTokens(response)).toEqual([]);
     expect(await prisma.user.findUnique({ where: { id: existing.id } })).toEqual(existing);
@@ -438,7 +445,7 @@ describe("complete-google-sign-in", () => {
     const rejected = await callback("code-rejected", started.searchParams.get("state") ?? "state");
     expect(rejected.status).toBe(302);
     const rejectedLocation = locationOf(rejected);
-    expect(rejectedLocation.pathname).toBe("/login");
+    expect(rejectedLocation.pathname).toBe("/");
     expect(rejectedLocation.searchParams.get("error")).toEqual(expect.any(String));
     expect(sessionTokens(rejected)).toEqual([]);
     expect(await counts()).toEqual({ users: 0, accounts: 0, sessions: 0 });
@@ -449,11 +456,11 @@ describe("complete-google-sign-in", () => {
       email: "ada@example.com",
       picture: "https://example.com/ada.png",
     };
-    const created = await finishGoogleSignIn("code-ada", ada);
+    const created = await finishGoogleSignIn("code-ada", ada, "http://localhost:3000/?error=OAuthAccountNotLinked");
     expect(created.authorization.hostname).toBe("accounts.google.com");
     expect(created.response.status).toBe(302);
     const createdLocation = locationOf(created.response);
-    expect(createdLocation.pathname).toBe("/login");
+    expect(createdLocation.pathname).toBe("/");
     expect(createdLocation.searchParams.has("error")).toBe(false);
 
     const exchange = tokenRequests.find((request) => request.body.includes("code=code-ada"));
@@ -495,7 +502,7 @@ describe("complete-google-sign-in", () => {
 
     const again = await finishGoogleSignIn("code-ada-again", ada);
     expect(again.response.status).toBe(302);
-    expect(locationOf(again.response).pathname).toBe("/login");
+    expect(locationOf(again.response).pathname).toBe("/");
     expect(await prisma.user.count({ where: { email: "ada@example.com" } })).toBe(1);
     expect(
       await prisma.account.count({ where: { provider: "google", providerAccountId: "google-ada" } }),
@@ -515,50 +522,75 @@ describe("complete-google-sign-in", () => {
   });
 });
 
-describe("/login", () => {
-  it("shows Sign in with Google, shows Sign-in failed, and redirects a session to /", async () => {
-    const page = await loadLoginPage();
+describe("direct Google sign-in on /", () => {
+  it("activates Google OAuth directly from /, shows Sign-in failed on ?error=..., and has no /login page", async () => {
+    const requireFromWeb = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+    const { renderToStaticMarkup } = requireFromWeb("react-dom/server") as {
+      renderToStaticMarkup: (node: unknown) => string;
+    };
+
+    const page = await loadHomePage();
+    headerJar.delete("cookie");
+
+    const signingIn = await page({ searchParams: Promise.resolve({}) });
+    const failed = await page({ searchParams: Promise.resolve({ error: "OAuthAccountNotLinked" }) });
+
+    for (const screen of [signingIn, failed]) {
+      const html = renderToStaticMarkup(screen);
+      expect(html).not.toContain('href="/login"');
+      expect(html).toContain("Sign in");
+      expect(html).toContain("Get started");
+      expect(html).toContain("Scan a product");
+
+      const root = screen as { type?: (props: unknown) => unknown; props?: Record<string, unknown> };
+      const expanded = typeof root.type === "function" ? root.type(root.props ?? {}) : screen;
+      const formActions: (() => Promise<unknown>)[] = [];
+      const expandAndWalk = (node: unknown) => {
+        walk(node, (element) => {
+          if (element.type === "form" && typeof element.props?.action === "function") {
+            formActions.push(element.props.action as () => Promise<unknown>);
+          }
+          if (typeof element.type === "function" && element.type.name === "PublicNavigation") {
+            expandAndWalk((element.type as (props: unknown) => unknown)(element.props ?? {}));
+          }
+        });
+      };
+      expandAndWalk(expanded);
+
+      expect(formActions.length).toBeGreaterThanOrEqual(4);
+      resetRequest();
+      let redirected = "";
+      try {
+        await formActions[0]!();
+      } catch (error) {
+        redirected = redirectUrlOf(error);
+      }
+      const authUrl = new URL(redirected);
+      expect(authUrl.hostname).toBe("accounts.google.com");
+      expect(authUrl.searchParams.get("client_id")).toBe("test-google-id");
+    }
+
+    expect(renderToStaticMarkup(signingIn)).not.toContain("Sign-in failed");
+    expect(renderToStaticMarkup(failed)).toContain("Sign-in failed");
+
     const user = await prisma.user.create({
       data: { name: "Signed In", email: "signed-in@example.com" },
     });
     await prisma.session.create({
       data: {
-        sessionToken: "login-session",
+        sessionToken: "home-session",
         userId: user.id,
         expires: new Date("2099-01-01T00:00:00.000Z"),
       },
     });
-    headerJar.set("cookie", "authjs.session-token=login-session");
+    cookieJar.set("authjs.session-token", "home-session");
+    headerJar.set("cookie", "authjs.session-token=home-session");
 
-    let redirected = "";
-    try {
-      await page({ searchParams: Promise.resolve({}) });
-    } catch (error) {
-      redirected = redirectUrlOf(error);
-    }
-    const home = new URL(redirected || "http://localhost:3000/stay", "http://localhost:3000");
-    expect(home.pathname).toBe("/");
-
-    headerJar.delete("cookie");
-    const signingIn = await page({ searchParams: Promise.resolve({}) });
-    const failed = await page({ searchParams: Promise.resolve({ error: "OAuthAccountNotLinked" }) });
-    for (const screen of [signingIn, failed]) {
-      const buttons: { type?: unknown; props?: Record<string, unknown> }[] = [];
-      const actions: string[] = [];
-      walk(screen, (element) => {
-        if (element.type === "button") buttons.push(element);
-        for (const value of Object.values(element.props ?? {})) {
-          if (typeof value === "function") actions.push(Function.prototype.toString.call(value));
-        }
-      });
-      expect(buttons.some((button) => textOf(button).includes("Sign in with Google"))).toBe(true);
-      // The runner rewrites an imported call to (0,__vite_ssr_import_N__.signIn)(...) before toString.
-      const calls = actions.map((source) =>
-        source.replace(/\(0\s*,\s*__vite_ssr_import_\d+__\.([A-Za-z_$][\w$]*)\)/g, "$1"),
-      );
-      expect(calls.some((source) => /signIn\(\s*["']google["']\s*\)/.test(source))).toBe(true);
-      expect(calls.some((source) => /signIn\(\s*["']google["']\s*,/.test(source))).toBe(false);
-    }
-    expect(textOf(failed)).toContain("Sign-in failed");
+    const signedIn = await page({ searchParams: Promise.resolve({ error: "OAuthAccountNotLinked" }) });
+    const signedInRoot = signedIn as { type?: (props: unknown) => unknown; props?: Record<string, unknown> };
+    const signedInExpanded =
+      typeof signedInRoot.type === "function" ? signedInRoot.type(signedInRoot.props ?? {}) : signedIn;
+    expect(textOf(signedInExpanded)).toContain("Welcome, Signed.");
+    expect(textOf(signedInExpanded)).not.toContain("Sign-in failed");
   });
 });

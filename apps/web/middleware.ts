@@ -16,7 +16,7 @@ function isStaticFile(pathname: string): boolean {
 }
 
 function isPublicPath(pathname: string): boolean {
-  if (pathname === "/" || pathname === "/login" || pathname === "/api/health") return true;
+  if (pathname === "/" || pathname === "/api/health") return true;
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return true;
   if (pathname === "/_next" || pathname.startsWith("/_next/")) return true;
   if (pathname === "/favicon.ico") return true;
@@ -38,8 +38,8 @@ export function middleware(request: NextRequest): NextResponse {
     return NextResponse.json(UNAUTHORIZED, { status: 401 });
   }
 
-  const login = request.nextUrl.clone();
-  login.pathname = "/login";
-  login.search = "";
-  return NextResponse.redirect(login, 307);
+  const home = request.nextUrl.clone();
+  home.pathname = "/";
+  home.search = "";
+  return NextResponse.redirect(home, 307);
 }

@@ -202,6 +202,33 @@ function sourceCallsSignOut(source: string) {
   return /signOut\d*\s*\(/.test(source);
 }
 
+function sourceCallsGoogleSignIn(source: string) {
+  return /signIn\d*\s*\(\s*["']google["']/.test(source);
+}
+
+function hasDirectGoogleSignIn(node: unknown) {
+  let found = false;
+  const seen = new Set<unknown>();
+  const scan = (tree: unknown) => {
+    walk(tree, (element) => {
+      for (const handler of eventHandlers(element.props)) {
+        if (sourceCallsGoogleSignIn(functionSource(handler))) found = true;
+      }
+      const fn = componentFn(element.type);
+      if (!fn || seen.has(fn)) return;
+      seen.add(fn);
+      if (sourceCallsGoogleSignIn(functionSource(fn))) found = true;
+      try {
+        scan(fn(element.props ?? {}));
+      } catch {
+        // Hooked client components are inspected via their function source.
+      }
+    });
+  };
+  scan(node);
+  return found && !loginHrefs(node).some(isLoginHref);
+}
+
 function sourceDeletesGoogle(source: string) {
   return /fetch\s*\(\s*["'`]\/api\/account\/google["'`][\s\S]{0,240}DELETE/.test(source);
 }
@@ -502,13 +529,13 @@ afterAll(() => {
 });
 
 describe("signed-out /", () => {
-  it("runs read-session, shows a link to /login, and does not call currentUserId()", async () => {
+  it("runs read-session, renders direct Google sign-in actions without /login links, and does not call currentUserId()", async () => {
     const screen = await renderHome();
 
     expect(landingCalls().currentUserId, "signed-out / does not call currentUserId()").toBe(0);
     expect(landingCalls().auth, "signed-out / runs read-session").toBeGreaterThan(0);
     expect(screen.thrown, "signed-out / shows the landing").toBeUndefined();
-    expect(loginHrefs(screen.node).some(isLoginHref), "signed-out / shows a link to /login").toBe(true);
+    expect(hasDirectGoogleSignIn(screen.node), "signed-out / activates Google OAuth directly").toBe(true);
   });
 });
 
@@ -609,14 +636,14 @@ describe("signed-in /", () => {
 
     const signedOut = await renderHome();
     expect(signedOut.thrown, "signed-out landing after sign-out").toBeUndefined();
-    expect(loginHrefs(signedOut.node).some(isLoginHref), "read-session null shows the signed-out landing").toBe(
+    expect(hasDirectGoogleSignIn(signedOut.node), "read-session null shows the signed-out landing").toBe(
       true,
     );
     expect(landingCalls().currentUserId, "signed-out landing does not call currentUserId()").toBe(0);
 
     const again = await renderHome();
     expect(again.thrown, "a second visit is the same signed-out page").toBeUndefined();
-    expect(loginHrefs(again.node).some(isLoginHref)).toBe(true);
+    expect(hasDirectGoogleSignIn(again.node)).toBe(true);
   });
 
   it("Unlink Google sends DELETE /api/account/google with no body, and 204 and 404 stay on signed-in /", async () => {
