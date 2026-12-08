@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Page() {
   const session = await auth();
-  if (!session) redirect("/");
+  if (!session) redirect("/login");
 
   return <WorkspaceShell active="/capture" name={session.user.name}>
     <header className="workspace-page-heading"><p className="eyebrow">Your workspace</p><h1>Capture</h1></header>

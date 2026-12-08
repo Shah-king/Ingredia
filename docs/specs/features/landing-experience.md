@@ -12,7 +12,7 @@ People explore ingredient explanations before signing in, then reach the existin
 - `apps/web/app/page.tsx`, Capture, Analyze, and Preferences pages: session checks and composition.
 
 ## Behavior
-Signed-out `/` renders a public landing without private data requests. Sign-in, scan, and get-started controls submit a server action that activates Google OAuth directly without an intermediary `/login` page, and `/?error=...` renders `Sign-in failed` on `/`. The Google flow returns to `/`; signed-in scan links use `/capture`. Section navigation has real anchors. There is no encyclopedia browsing link.
+Signed-out `/` renders a public landing without private data requests. Scan and get-started links use `/login`. The existing Google flow returns to `/`; signed-in scan links use `/capture`. Section navigation has real anchors. There is no encyclopedia browsing link.
 
 An interactive example has Food, Skincare, Household, and Cosmetics categories. Ingredient selection reveals a common name, purpose, explanation, and contextual consideration. An optional simulated scan is user-triggered and finishes within one second. Example data is frontend-only and visibly labeled illustrative, never stored as captures. A second discovery interaction reveals common names and cycles through three examples. No universal safety ratings or invented evidence are shown.
 
@@ -23,7 +23,7 @@ Home, Capture, Analyze, and Preferences share navigation with active states, a m
 ## Examples
 | Input/state | Observable behavior |
 |---|---|
-| Signed-out visitor | Hero, examples, educational sections, and direct Google sign-in controls; no capture fetch. |
+| Signed-out visitor | Hero, examples, educational sections, and login links; no capture fetch. |
 | Select Glycerin | Its explanation is displayed without a network request. |
 | Select Household category tile | Demo switches to Household and receives focus. |
 | Eight owned captures | Recent list shows the first six, in API order. |

@@ -6,18 +6,9 @@ import { WorkspaceShell } from "../components/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home(props: {
-  searchParams?: Promise<{ error?: string | string[] }>;
-}) {
+export default async function Home() {
   const session = await auth();
-  if (!session) {
-    const params = await props?.searchParams;
-    const error = params?.error;
-    const signInFailed =
-      (typeof error === "string" && error.length > 0) ||
-      (Array.isArray(error) && error.length > 0);
-    return <PublicLanding signInFailed={signInFailed} />;
-  }
+  if (!session) return <PublicLanding />;
   return <WorkspaceShell active="/" name={session.user.name}>
     <header className="workspace-welcome"><p className="eyebrow">A fresh perspective on everyday products</p><h1>{session.user.name ? `Welcome, ${session.user.name.split(" ")[0]}.` : "Your dashboard."}</h1><p>Small print has a story. Let’s make it easier to understand.</p><a href="/capture" className="button button-forest">Scan a product <span aria-hidden="true">↗</span></a></header>
     <RecentCaptures />
