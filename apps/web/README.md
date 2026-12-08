@@ -2,16 +2,15 @@
 
 The user-facing web application. A Next.js server-rendered React app.
 
-Signed-out `/` offers a public landing with interactive educational examples and sign-in links. Signed-in `/` shows a scan action, recent captures, and the shared workspace navigation. Sign out and Unlink Google live in the profile disclosure. Identity is the Google Auth.js session in [`docs/specs/auth.md`](../../docs/specs/auth.md).
+Signed-out `/` offers a public landing with interactive educational examples and direct Google sign-in controls. Signed-in `/` shows a scan action, recent captures, and the shared workspace navigation. Sign out and Unlink Google live in the profile disclosure. Identity is the Google Auth.js session in [`docs/specs/auth.md`](../../docs/specs/auth.md).
 
 ## Public surface
 
-A session cookie is not required for `/`, `/login`, `/api/health`, or `/api/auth/*`. Every other page without that cookie redirects to `/login`. Every other API without that cookie returns 401. A cookie is not proof: handlers still call `currentUserId()`.
+A session cookie is not required for `/`, `/api/health`, or `/api/auth/*`. Every other page without that cookie redirects to `/`. Every other API without that cookie returns 401. A cookie is not proof: handlers still call `currentUserId()`.
 
 | Route | Method | Purpose |
 |---|---|---|
-| `/` | GET | Public ingredient discovery landing, or signed-in home with recent captures |
-| `/login` | GET | Sign in with Google. Redirects to `/` when a session exists |
+| `/` | GET | Public ingredient discovery landing with direct Google sign-in, or signed-in home with recent captures |
 | `/api/health` | GET | Health check — is the process alive? Can it reach the DB? |
 | `/api/auth/*` | GET, POST | Auth.js handlers, including the Google callback |
 | `/api/account/google` | DELETE | Unlink the signed-in user's Google account |

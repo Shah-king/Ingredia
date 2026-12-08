@@ -16,8 +16,8 @@ const nextAuth = NextAuth({
   },
   providers: [Google],
   pages: {
-    signIn: "/login",
-    error: "/login",
+    signIn: "/",
+    error: "/",
   },
   session: { strategy: "database" },
   callbacks: {

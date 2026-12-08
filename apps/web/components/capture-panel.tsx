@@ -207,10 +207,10 @@ export function CapturePanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-forest bg-forest p-6 shadow-sm">
         <div>
-          <h2 className="text-lg font-semibold text-neutral-900">Photo Capture</h2>
-          <p className="mt-1 text-sm text-neutral-600">
+          <h2 className="text-lg font-semibold text-white">Photo Capture</h2>
+          <p className="mt-1 text-sm text-white">
             Upload ingredient label photos to analyze and save to your account.
           </p>
         </div>
@@ -220,7 +220,7 @@ export function CapturePanel() {
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center rounded-md border border-blue-600 bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center rounded-md border border-white bg-white px-4 py-2 text-sm font-bold text-forest shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:scale-[1.02] hover:bg-ivory hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none"
           >
             {uploading ? "Uploading..." : "Capture Photo"}
           </button>
@@ -274,7 +274,7 @@ export function CapturePanel() {
         <div className="rounded-xl border border-neutral-200 bg-white p-8 text-center space-y-3">
           <p className="text-base font-medium text-neutral-800">No captured photos yet</p>
           <p className="text-sm text-neutral-500">
-            Click the blue <span className="font-semibold text-blue-600">"Capture Photo"</span> button above to upload your first ingredient image.
+            Click the <span className="font-bold text-forest">"Capture Photo"</span> button above to upload your first ingredient image.
           </p>
         </div>
       ) : (

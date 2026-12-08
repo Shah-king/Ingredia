@@ -101,7 +101,7 @@ describe("guard-request", () => {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(
-        `Missing guard-request middleware. A cookie-less gated page does not redirect 307 to /login. A cookie-less gated API does not return 401 { error: { code: "unauthorized", message: "A signed-in user is required" } }. A present or stale cookie does not reach current-user-id. ${message}`,
+        `Missing guard-request middleware. A cookie-less gated page does not redirect 307 to /. A cookie-less gated API does not return 401 { error: { code: "unauthorized", message: "A signed-in user is required" } }. A present or stale cookie does not reach current-user-id. ${message}`,
       );
     }
     expect(typeof gate.middleware, "middleware").toBe("function");
@@ -118,7 +118,6 @@ describe("guard-request", () => {
   it("skips public paths when the session cookie is missing", async () => {
     for (const pathname of [
       "/",
-      "/login",
       "/api/health",
       "/api/auth/callback/google",
       "/api/auth/signin",
@@ -137,10 +136,12 @@ describe("guard-request", () => {
     expect(await response.json()).toEqual({ status: "ok", db: "ok" });
   });
 
-  it("redirects a cookie-less gated page to /login", async () => {
-    const response = await guard(gatedPage);
-    expect(response?.status).toBe(307);
-    expect(locationPath(response as Response)).toBe("/login");
+  it("redirects a cookie-less gated page (including /login) to /", async () => {
+    for (const pathname of [gatedPage, "/login"]) {
+      const response = await guard(pathname);
+      expect(response?.status, pathname).toBe(307);
+      expect(locationPath(response as Response), pathname).toBe("/");
+    }
   });
 
   it("returns 401 for a cookie-less gated API", async () => {
