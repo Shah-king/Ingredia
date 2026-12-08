@@ -27,6 +27,15 @@ Other knobs, all optional for local dev:
 - `AZURE_STORAGE_CONNECTION_STRING` — unset uses Azurite. Set it to use a real Azure storage account.
 - `LOG_LEVEL` — `debug`, `info`, `warn`, or `error`.
 
+## Optional OpenAI configuration
+
+`OPENAI_API_KEY` is an optional server-only setting. For the Next.js development
+app, place it in the gitignored `apps/web/.env.local`. It has no default and is
+never prefixed with `NEXT_PUBLIC_`. The current app does not call OpenAI or use
+this key for OCR; setting it alone does not enable an OpenAI provider. Compose
+does not forward this setting to containers. Restart the development server
+after editing environment values.
+
 ## Docker Compose
 
 Both Compose files require `AUTH_SECRET`, `AUTH_GOOGLE_ID`, and

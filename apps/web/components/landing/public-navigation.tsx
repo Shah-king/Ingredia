@@ -1,5 +1,5 @@
-export function Brand() {
-  return <a href="/" className="brand" aria-label="Ingredia home"><svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true"><path d="M14 30V13M14 21C0 22-2 7 2 3c12 0 16 8 12 18ZM14 14C12 3 20 0 27 1c2 11-6 17-13 13Z" fill="currentColor" /></svg>ingredia<span className="brand-period">.</span></a>;
+export function Brand({ light = false }: { light?: boolean } = {}) {
+  return <a href="/" className={light ? "brand brand-light" : "brand"} aria-label="Ingredia home"><svg width="28" height="32" viewBox="0 0 28 32" aria-hidden="true"><path d="M14 30V13M14 21C0 22-2 7 2 3c12 0 16 8 12 18ZM14 14C12 3 20 0 27 1c2 11-6 17-13 13Z" fill="currentColor" /></svg>ingredia<span className="brand-period">.</span></a>;
 }
 
 export function PublicNavigation() {
