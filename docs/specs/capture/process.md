@@ -14,13 +14,15 @@ favorites have something to show.
 ## Where it lives
 
 - `apps/web/app/api/captures/[id]/process/route.ts` — HTTP endpoint, error
-  mapping, and wiring the image reader into processing.
+  mapping, and wiring the image reader and label cleaner into processing.
 - `packages/domain/src/process.ts` — request validation, choosing pasted text
-  vs. the image reader, tokenizing, normalizing, alias matching, and the
-  Capture/CaptureItem writes.
+  vs. the image reader, the cleanup guard and fallback, tokenizing,
+  normalizing, alias matching, and the Capture/CaptureItem writes.
 - `packages/services/src/ocr.ts` — the OCR seam: Azure AI Document
   Intelligence when configured, a fixed sample label otherwise.
 - `packages/services/src/storage.ts` — `downloadAttachment` reads the image.
+- `packages/services/src/label-cleanup.ts` — the label-cleanup seam: asks a
+  language model to turn label text into a list of ingredient names.
 - `packages/db/prisma/schema.prisma` — existing Capture, CaptureItem, and
   IngredientAlias persistence contract (no schema change).
 
@@ -62,8 +64,8 @@ Processing then runs in two steps:
 
 1. **Extract** — the text is saved to `Capture.raw_text` and the status moves
    `uploaded` → `extracted`.
-2. **Parse** — the text is tokenized, each token is matched, and all
-   CaptureItems are inserted together with the status move `extracted` →
+2. **Parse** — the text is split into tokens (see Cleanup), each token is
+   matched, and all CaptureItems are inserted together with the status move `extracted` →
    `parsed`, in **one transaction**. A Capture is never left with some items
    written.
 
@@ -71,12 +73,40 @@ If either step fails unexpectedly, the Capture is marked `failed` and the route
 returns `500`. A failed Capture keeps whatever `raw_text` was saved and has no
 CaptureItems.
 
+**Cleanup.** When a language model is configured (`LLM_BASE_URL`, with
+`LLM_API_KEY` and `LLM_MODEL`), the text is sent to it first. The model
+replies with one line: the label's ingredient names in label order, separated
+by commas, with OCR misreads fixed (`Butt3r` → `Butter`), multi-word names
+kept together, bracketed sub-ingredients listed as their own names
+(`Fragrance (Parfum, Limonene)` → `Fragrance, Parfum, Limonene`), and anything
+that is not an ingredient dropped (brand names, "may contain" warnings, net
+weight). Cleanup runs before the Capture's status is claimed, on pasted text
+and OCR text alike; OCR text has already had its line breaks and
+pre-`Ingredients:` text removed.
+
+The reply is tokenized as below. Each resulting token is kept only if every
+word in it is close to a word in the original text: after normalizing, edit
+distance ≤ 1 for words of 4 characters or fewer, ≤ 2 for longer words. A
+token that fails is dropped; the model can fix `Whe4t` → `Wheat` but cannot
+add an ingredient that is not on the label.
+
+If no model is configured, the model errors, times out (20 seconds), is rate
+limited (`429`), replies with nothing, or nothing survives the guard, the
+original text is tokenized as below instead. Cleanup never fails a request
+and never changes the Capture's status.
+
+The model only splits and spells. It never decides whether an ingredient is
+matched, safe, or flagged; matching and everything after it reads the
+database.
+
 **Tokenizing.** Text up to and including the first `Ingredients:` label is
 dropped. The text is split on commas, semicolons, and line breaks that are not
 inside parentheses, so `Fragrance (Parfum, Limonene)` stays one token. Tokens
 are trimmed, a trailing period is dropped, and empty tokens are discarded.
-`raw_token` keeps the token's original spelling; `sort_order` is its 0-based
-position.
+
+`raw_token` is the token as parsed: the cleaned name when cleanup ran, the
+original spelling otherwise. `Capture.raw_text` always keeps the uncleaned
+text. `sort_order` is the token's 0-based position.
 
 **Normalizing.** A token is lowercased, ASCII-folded (accents removed),
 punctuation is removed, and runs of whitespace collapse to one space — the same
@@ -112,7 +142,10 @@ A successful response is `200` with:
 | Own `uploaded` Capture, `text: "Water, Wheat, Parfum"` | Image is not read. Three items in order: `unknown`, `matched` (wheat), `matched` (fragrance). |
 | OCR text `"Acme Shampoo\nIngredients: Water, Sodium Laureth\nSulfate."` | Two items: `Water`, `Sodium Laureth Sulfate`. |
 | `text: "Ingredients: Coconut Oil; Crème."` | Two items: `Coconut Oil` → `matched`; `Crème` normalizes to `creme` → `unknown`. |
-| `text: "Fragrance (Parfum, Limonene)"` | One item; normalizes to `fragrance parfum limonene` → `unknown`. |
+| `text: "Fragrance (Parfum, Limonene)"`, no model configured | One item; normalizes to `fragrance parfum limonene` → `unknown`. |
+| `text: "Fragrance (Parfum, Limonene)"`, model configured | Three items: `Fragrance`, `Parfum`, `Limonene`, each matched on its own. |
+| Model configured, `text: "Brand X Lotion INGREDIENTS: Aqua, Shea Butt3r; Parfum. Keep out of reach of children."` | Three items: `Aqua`, `Shea Butter`, `Parfum`. |
+| Model configured, `text` contains `Vitamin B12` | `Vitamin B12` is kept as written. |
 | Token whose normalized form is an alias of two ingredients | `ambiguous`, `ingredient_id` null. |
 | `text` is not a string, is blank, tokenizes to nothing, or exceeds 10,000 characters | `400` `INVALID_PROCESS_REQUEST`; Capture unchanged. |
 | No `text`; Capture has no image, blob is missing, or OCR errors/times out | `502` `TEXT_EXTRACTION_FAILED`; Capture still `uploaded`. |
@@ -121,6 +154,10 @@ A successful response is `200` with:
 | Capture id unknown or owned by another user | `404` `CAPTURE_NOT_FOUND`; image not read. |
 | Auth identity is missing | `401` `UNAUTHENTICATED`. |
 | Database fails while writing items | Status `failed`, no CaptureItems, `500` `CAPTURE_PROCESS_FAILED`. |
+| Model configured, `text: "INGREDIENTS Water Whe4t Parfum Coconut 0il\nMay contain nuts. Net wt 50 ml"` | Four items: `Water` → `unknown`, `Wheat`, `Parfum`, `Coconut Oil` → `matched`. `raw_text` keeps the original. |
+| Model configured, returns an item not on the label (e.g. `Peanut Oil`) | That item is dropped; the rest are used. |
+| Model configured but unreachable, slow, rate limited (`429`), or replies with nothing | Text is tokenized as if no model were configured; `200`. |
+| `LLM_BASE_URL` unset | Text is tokenized directly; no network call. |
 
 ## Verify
 
@@ -141,6 +178,19 @@ A successful response is `200` with:
   label. With it set to a real Document Intelligence resource, confirm the
   items match the photo. Stop Azurite and process a fresh Capture: confirm
   `502` and that the Capture is still `uploaded`.
+- `pnpm test` — `packages/services/tests/label-cleanup.test.ts` covers the
+  request shape (model, bearer key when set, no call when unset), timeout,
+  `429`, and empty-reply handling with `fetch` stubbed;
+  `tests/integration/process.test.ts` covers cleaned tokens, the guard
+  dropping an invented item, and fallback when the cleaner throws. Tests never
+  call the real model.
+- Cleanup drill: set `LLM_BASE_URL` to the Classroom AI URL ending in `/v1`,
+  `LLM_API_KEY` to the team key, and `LLM_MODEL=generate` in `.env`; restart
+  `pnpm dev`, upload a capture, and process it with the lotion text from
+  Examples, at least 5 seconds apart. Confirm `Aqua`, `Shea Butter`, and
+  `Parfum`, and that `raw_text` keeps `Butt3r`. Unset `LLM_BASE_URL`, process
+  another capture with the same text, and confirm `200` with the tokenizer's
+  output.
 
 ## Constraints & decisions
 
@@ -157,19 +207,24 @@ A successful response is `200` with:
 - **Processing runs once.** Only `uploaded` captures are processed, so a
   Capture is an immutable snapshot (see [data model](../phases/data-model.md)).
   Re-processing a `failed` Capture is not supported yet.
-- **Synchronous.** OCR runs in the request with a 30-second budget, not on the
-  worker queue; the worker cannot import `packages/domain`
-  ([ADR-0009](../../adr/0009-domain-web-only.md)).
+- **Synchronous.** OCR (30-second budget) and cleanup (20-second budget) run
+  in the request, not on the worker queue; the worker cannot import
+  `packages/domain` ([ADR-0009](../../adr/0009-domain-web-only.md)). A
+  request can therefore take up to about 50 seconds.
 - **Exact matching only.** Typo tolerance with `pg_trgm` is a later change;
-  OCR misreads therefore show as `unknown`.
+  without cleanup, OCR misreads show as `unknown`.
 - The 10,000-character limit applies to pasted `text`; OCR text is bounded by
   the 5 MB image limit of [upload](upload.md).
+- **Cleanup is optional and guarded.** The model is a seam with a pass-through
+  stand-in; its output is checked against the original text so it cannot add
+  ingredients. See [ADR-0014](../../adr/0014-llm-label-cleanup.md).
 
 ## Out of scope
 
-Choosing the ingredient list's end on a label (text after the list may become
-`unknown` items); image preprocessing (rotation, cropping); on-device OCR;
-fuzzy or typo-tolerant matching; resolving `ambiguous` items; overlaying
-preference flags on items; listing or reading CaptureItems; re-processing; a
-web page for upload and processing; and the upload itself
+Image preprocessing (rotation, cropping); on-device OCR; queueing or
+retrying cleanup after a `429`; reading the image with a vision model; any model
+judgment about safety, flags, or regulatory status; fuzzy or typo-tolerant
+matching; resolving `ambiguous` items; overlaying preference flags on items;
+listing or reading CaptureItems; re-processing; a web page for upload and
+processing; and the upload itself
 ([upload](upload.md)).
