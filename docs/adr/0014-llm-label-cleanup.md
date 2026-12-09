@@ -30,7 +30,7 @@ photo directly.
   `/chat/completions` with plain `fetch` and `temperature: 0`. No new npm
   dependency. Any OpenAI-compatible endpoint, including a local Ollama, works
   by changing configuration only.
-- **Configuration:** `LLM_BASE_URL` turns the seam on; `LLM_API_KEY` is sent
+- **Configuration:** `LLM_BASE_URL` turns the seam on; `OPENAI_API_KEY` is sent
   as a bearer token when set; `LLM_MODEL` names the model. Unset
   `LLM_BASE_URL` returns `null` without a network call, so `pnpm dev` and
   tests need no key.

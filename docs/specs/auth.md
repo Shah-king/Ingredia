@@ -32,7 +32,9 @@ Google sends the browser to `GET /api/auth/callback/google`. Auth.js exchanges t
 
 When that pair exists, the session belongs to its `User`. When it does not, and no `User` already has this email, Auth.js inserts `User` (`name`, `email`, `image` from the profile) and `Account` (`type` `oauth`, `provider` `google`, `providerAccountId`, plus the adapter token fields), then inserts `Session` and sets the session cookie. When the email already belongs to a `User` and this Google pair has no `Account`, Auth.js writes nothing.
 
-Success redirects to `/login`. That page sees the session and redirects to `/`. Failure redirects to `/login?error=...`, writes no rows, sets no cookie, and `/login` shows `Sign-in failed`. Two Google accounts with different emails become two users. The same pair always returns the same user.
+Success redirects to `/login`. That page sees the session and redirects to `/`. Failure redirects to `/login?error=...`, writes no rows, sets no cookie, and `/login` shows the generic alert `Sign-in failed. Please try again.` Two Google accounts with different emails become two users. The same pair always returns the same user.
+
+The [sign-in experience](features/sign-in-experience.md) describes the responsive branding and form presentation. The Google button reads `Continue with Google`, becomes disabled while the server action is pending, and announces `Connecting to Google…`. The presentation does not change callback destinations or session behavior.
 
 ## Unlink
 
@@ -48,7 +50,7 @@ A later sign-in with the same Google account does not find this user. The pair i
 
 ## Home
 
-Signed-out `/` runs `auth()` and shows a link to `/login`. It does not call `currentUserId()`. Signed-in `/` shows the preferences panel, Sign out, and Unlink Google.
+Signed-out `/` runs `auth()` and shows the public Ingredia landing with frontend-only educational examples and links to `/login`. It does not call `currentUserId()` or request private captures. Signed-in `/` shows a scan action, recent captures, and workspace navigation. Preferences remain at `/preferences`; Sign out and Unlink Google are in the profile disclosure.
 
 ## Verify
 

@@ -401,7 +401,12 @@ async function renderHome() {
   calls.currentUserId = 0;
   calls.signOut = 0;
   try {
-    return { node: await home(), thrown: undefined as unknown };
+    const page = await home();
+    // Home now composes a public landing or shared workspace shell. Resolve
+    // that boundary so the existing account-action assertions exercise it.
+    const element = page as { type?: unknown; props?: unknown };
+    const component = componentFn(element.type);
+    return { node: component ? await callComponent(component, element.props) : page, thrown: undefined as unknown };
   } catch (thrown) {
     return { node: undefined as unknown, thrown };
   }
@@ -523,7 +528,7 @@ describe("signed-in /", () => {
     syncCookieHeader();
   }
 
-  it("shows the preferences panel, Sign out, Unlink Google, Google unlinked, and the not-linked message", async () => {
+  it("shows workspace navigation, recent captures, and existing account controls", async () => {
     await signIn("home-signed-in", "home-signed-in-token");
     const screen = await renderHome();
     expect(screen.thrown, "signed-in / renders").toBeUndefined();
@@ -535,11 +540,15 @@ describe("signed-in /", () => {
       ["Unlink Google", "Unlink Google"],
       ["Google unlinked", "Google unlinked"],
       ["not-linked message", "Google account not linked"],
+      ["recent captures", "Recent captures"],
+      ["scan action", "Scan a product"],
     ]
       .filter(([, text]) => !blob.includes(text))
       .map(([label]) => label);
 
     expect(missing, "signed-in /").toEqual([]);
+    expect(loginHrefs(screen.node)).toContain("/capture");
+    expect(loginHrefs(screen.node)).not.toContain("/login");
     expect(landingCalls().auth, "signed-in / runs read-session").toBeGreaterThan(0);
   });
 

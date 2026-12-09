@@ -9,7 +9,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 const authPackageLink = fileURLToPath(new URL("../../node_modules/@project/auth", import.meta.url));
 if (!existsSync(authPackageLink)) {
   mkdirSync(dirname(authPackageLink), { recursive: true });
-  symlinkSync(fileURLToPath(new URL("../../packages/auth", import.meta.url)), authPackageLink, "dir");
+  symlinkSync(fileURLToPath(new URL("../../packages/auth", import.meta.url)), authPackageLink,
+    process.platform === "win32" ? "junction" : "dir");
 }
 
 const requireFromAuth = createRequire(new URL("../../packages/auth/package.json", import.meta.url));
@@ -168,6 +169,11 @@ let GET: ((request: Request) => Promise<Response>) | undefined;
 
 const loginPagePath = fileURLToPath(new URL("../../apps/web/app/login/page.tsx", import.meta.url));
 const compiledLoginPage = fileURLToPath(new URL("../../apps/web/.google-sign-in-page.mjs", import.meta.url));
+const formStatusShim = fileURLToPath(new URL("../../apps/web/.login-form-status.mjs", import.meta.url));
+
+function setLoginPending(pending: boolean) {
+  (globalThis as typeof globalThis & { __ingrediaLoginPending?: boolean }).__ingrediaLoginPending = pending;
+}
 
 function resetRequest() {
   headerJar.clear();
@@ -268,6 +274,7 @@ async function loadLoginPage() {
   expect(existsSync(loginPagePath), "/login is not implemented").toBe(true);
   const emptyShim = fileURLToPath(new URL("../../apps/web/.empty-shim.mjs", import.meta.url));
   writeFileSync(emptyShim, "export {};\n");
+  writeFileSync(formStatusShim, "export function useFormStatus() { return { pending: globalThis.__ingrediaLoginPending ?? false }; }\n");
   const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
   await loadEsbuild().build({
     entryPoints: [loginPagePath],
@@ -287,6 +294,7 @@ async function loadLoginPage() {
             callback: (args: { path: string }) => { path: string; external?: boolean } | undefined,
           ) => void;
         }) {
+          build.onResolve({ filter: /^react-dom$/ }, () => ({ path: formStatusShim }));
           build.onResolve({ filter: /^(react|react-dom|next|@project\/)/ }, (args) => ({
             path: args.path,
             external: true,
@@ -324,6 +332,10 @@ function walk(node: unknown, visit: (node: { type?: unknown; props?: Record<stri
   if (typeof node === "object" && node !== null && "props" in node) {
     const element = node as { type?: unknown; props?: Record<string, unknown> };
     visit(element);
+    if (typeof element.type === "function") {
+      walk(element.type(element.props ?? {}), visit);
+      return;
+    }
     for (const value of Object.values(element.props ?? {})) walk(value, visit);
   }
 }
@@ -371,6 +383,7 @@ afterAll(() => {
   nextHeaders.cookies = originalCookies;
   globalThis.fetch = originalFetch;
   rmSync(compiledLoginPage, { force: true });
+  rmSync(formStatusShim, { force: true });
   rmSync(fileURLToPath(new URL("../../apps/web/.empty-shim.mjs", import.meta.url)), { force: true });
 });
 
@@ -516,7 +529,7 @@ describe("complete-google-sign-in", () => {
 });
 
 describe("/login", () => {
-  it("shows Sign in with Google, shows Sign-in failed, and redirects a session to /", async () => {
+  it("shows the Google action, generic errors, and redirects a session to /", async () => {
     const page = await loadLoginPage();
     const user = await prisma.user.create({
       data: { name: "Signed In", email: "signed-in@example.com" },
@@ -551,7 +564,7 @@ describe("/login", () => {
           if (typeof value === "function") actions.push(Function.prototype.toString.call(value));
         }
       });
-      expect(buttons.some((button) => textOf(button).includes("Sign in with Google"))).toBe(true);
+      expect(buttons.some((button) => textOf(button).includes("Continue with Google"))).toBe(true);
       // The runner rewrites an imported call to (0,__vite_ssr_import_N__.signIn)(...) before toString.
       const calls = actions.map((source) =>
         source.replace(/\(0\s*,\s*__vite_ssr_import_\d+__\.([A-Za-z_$][\w$]*)\)/g, "$1"),
@@ -560,5 +573,60 @@ describe("/login", () => {
       expect(calls.some((source) => /signIn\(\s*["']google["']\s*,/.test(source))).toBe(false);
     }
     expect(textOf(failed)).toContain("Sign-in failed");
+    expect(textOf(failed)).not.toContain("OAuthAccountNotLinked");
+  });
+
+  it("shows branded content, supported benefits, and home links without password fields", async () => {
+    const page = await loadLoginPage();
+    const screen = await page({ searchParams: Promise.resolve({}) });
+    expect(textOf(screen)).toContain("Welcome to Ingredia.");
+    expect(textOf(screen)).toContain("Scan everyday products.");
+    expect(textOf(screen)).toContain("Personalize your preferences.");
+    expect(textOf(screen)).not.toContain("Sign-in failed");
+    const hrefs: unknown[] = [];
+    const inputs: unknown[] = [];
+    walk(screen, (element) => {
+      if (element.type === "a") hrefs.push(element.props?.href);
+      if (element.type === "input") inputs.push(element.props?.type);
+    });
+    expect(hrefs.filter((href) => href === "/").length).toBeGreaterThan(0);
+    expect(inputs).not.toContain("password");
+  });
+
+  it("disables Google submission while pending and restores it after the request settles", async () => {
+    const page = await loadLoginPage();
+    const screen = await page({ searchParams: Promise.resolve({}) });
+    const buttons = () => {
+      const found: { props?: Record<string, unknown> }[] = [];
+      walk(screen, (element) => { if (element.type === "button") found.push(element); });
+      return found;
+    };
+    try {
+      setLoginPending(true);
+      expect(buttons()).toHaveLength(1);
+      expect(buttons()[0].props?.disabled).toBe(true);
+      expect(textOf(buttons()[0])).toContain("Connecting to Google");
+      setLoginPending(false);
+      expect(buttons()[0].props?.disabled).toBe(false);
+      expect(textOf(buttons()[0])).toContain("Continue with Google");
+    } finally { setLoginPending(false); }
+  });
+
+  it.each(["", undefined])("does not show an error for an empty or missing error value", async (error) => {
+    const page = await loadLoginPage();
+    const screen = await page({ searchParams: Promise.resolve({ error }) });
+    const alerts: unknown[] = [];
+    walk(screen, (element) => { if (element.props?.role === "alert") alerts.push(element); });
+    expect(alerts).toHaveLength(0);
+  });
+
+  it("announces a generic failure without reflecting arbitrary query contents", async () => {
+    const page = await loadLoginPage();
+    const screen = await page({ searchParams: Promise.resolve({ error: "private-error-details" }) });
+    const alerts: unknown[] = [];
+    walk(screen, (element) => { if (element.props?.role === "alert") alerts.push(element); });
+    expect(alerts).toHaveLength(1);
+    expect(textOf(alerts[0])).toBe("Sign-in failed. Please try again.");
+    expect(textOf(screen)).not.toContain("private-error-details");
   });
 });

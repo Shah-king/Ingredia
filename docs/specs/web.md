@@ -6,6 +6,30 @@ type: infrastructure
 The Next.js app (`apps/web/`) carries three cross-cutting contracts that hold
 on every branch, for every feature.
 
+## Navigation and page shell
+
+- Pages fill the viewport with a left sidebar and a main content pane.
+- At medium and larger viewport widths, the sidebar occupies one quarter of
+  the available width; on smaller screens it stacks above the main pane.
+- The sidebar contains Home (`/`), Preferences (`/preferences`), Capture (`/capture`),
+  and Analyze (`/analyze`) navigation links, plus the signed-in or signed-out account controls.
+- `/preferences` renders the user preferences panel always visible for signed-in
+  users in the main content pane (without a hide toggle), with the Check health
+  link pinned to the bottom of the left sidebar. Each preference category
+  expands a dropdown menu on click to select specific sub-options (`parent:child`
+  flag codes). Selecting a main category marks all of its subcategories, or unmarks
+  all of them if the entire category is already marked. Unauthenticated visits to
+  `/preferences` redirect to `/login`.
+- `/capture` renders the photo capture panel and uploaded pictures list for signed-in users in the
+  main content pane. Each picture provides a rename option and a red delete button with confirmation.
+  Clicking any picture opens a full-sized picture dialog with rename and delete controls.
+  Unauthenticated visits to `/capture` redirect to `/login`.
+- `/analyze` renders the ingredient analysis and OCR scanning panel for signed-in users in the
+  main content pane. Users select a photo from their captures and click Analyze to trigger OCR
+  and ingredient processing, displaying the selected picture alongside a dedicated text box
+  showing the raw extracted label text and matched ingredient flags. Unauthenticated visits to
+  `/analyze` redirect to `/login`.
+
 ## Health endpoint
 
 - `GET /api/health` returns `{ status: "ok", db: "ok" }` when the process and
@@ -13,6 +37,15 @@ on every branch, for every feature.
 - **Unauthenticated and dependency-light, forever** — probes must never be
   blocked by the thing they're probing. Deploy probes, uptime checks, and the
   "stop the database and watch" demo all point here.
+
+## Capture endpoints
+
+- `GET /api/captures` returns the list of owned captures for the signed-in user.
+- `GET /api/captures/:id` returns details of the owned capture including items and preference flags.
+- `GET /api/captures/:id/image` streams the image binary from blob storage with appropriate MIME headers.
+- `PATCH /api/captures/:id` renames an owned capture's attachment filename, updating blob storage and the database.
+- `DELETE /api/captures/:id` deletes the owned capture and its stored attachment, returning 204.
+- All capture endpoints are scoped by the derived current user; foreign or unknown ids return 404.
 
 ## Preference endpoints
 

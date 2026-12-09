@@ -1,6 +1,5 @@
-# Build and publish on pushes to main or a manual run, separately from CI.
-# Azure steps remain disabled until hosting and rollout are configured.
-name: Publish image
+# Publishing stays independent of CI. Main rollout waits for matching push CI.
+name: Publish and deploy
 
 on:
   push:
@@ -13,34 +12,21 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
-  # id-token: write # Enable with the Azure steps below.
-
-# env:
-#   APP: ${{ vars.AZURE_CONTAINERAPP }}
-#   JOB: ${{ vars.AZURE_CONTAINERAPP }}-migrate
-#   RG: ${{ vars.AZURE_RESOURCE_GROUP }}
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.image }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Name the image
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA" >> "$GITHUB_ENV"
-
-      # - uses: azure/login@v2
-      #   with:
-      #     client-id: ${{ vars.AZURE_CLIENT_ID }}
-      #     tenant-id: ${{ vars.AZURE_TENANT_ID }}
-      #     subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      # - name: Check the migration job exists
-      #   run: |
-      #     : "${APP:?Set the AZURE_CONTAINERAPP repository variable}"
-      #     : "${RG:?Set the AZURE_RESOURCE_GROUP repository variable}"
-      #     az containerapp job show -n "$JOB" -g "$RG" -o none
+        id: image
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/web:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -56,12 +42,97 @@ jobs:
           context: .
           file: apps/web/Dockerfile
           push: true
-          tags: ${{ env.IMAGE }}
+          tags: ${{ steps.image.outputs.image }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # - name: Migrate
-      #   timeout-minutes: 10
-      #   run: bash .github/scripts/migrate.sh
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      IMAGE: ${{ needs.publish.outputs.image }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+      DEPLOY_DIRECTORY: ${{ vars.AZURE_DEPLOY_DIRECTORY || '/home/excsi/ingredia' }}
+      APP_ORIGIN: ${{ vars.APP_ORIGIN || 'https://ingredia.studio' }}
+      BACKUP_KEEP: ${{ vars.AZURE_BACKUP_KEEP || '5' }}
+      MIN_FREE_GIB: ${{ vars.AZURE_MIN_FREE_GIB || '2' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      # Revision creation and traffic switching belong to the rollout slice.
+      - name: Wait for successful CI on this main commit
+        id: gate
+        run: |
+          passed=false
+          for attempt in {1..120}; do
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [ "$latest" != "$GITHUB_SHA" ]; then
+              echo "A newer main commit exists; skipping this rollout."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
+              --json status,conclusion)
+            status=$(jq -r '.[0].status // "missing"' <<< "$runs")
+            conclusion=$(jq -r '.[0].conclusion // "pending"' <<< "$runs")
+            if [ "$status" = completed ]; then
+              if [ "$conclusion" != success ]; then
+                echo "::error::CI for $GITHUB_SHA concluded $conclusion; rollout stopped."
+                exit 1
+              fi
+              passed=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$passed" != true ]; then
+            echo "::error::Matching CI did not succeed within 20 minutes."
+            exit 1
+          fi
+          : "${AZURE_RESOURCE_GROUP:?Set the AZURE_RESOURCE_GROUP variable}"
+          : "${AZURE_VM_NAME:?Set the AZURE_VM_NAME variable}"
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Azure
+        if: steps.gate.outputs.deploy == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy the published image through VM Run Command
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          {
+            printf "exec bash -s <<'INGREDIA_VM_DEPLOY'\n"
+            printf 'set -- %q %q %q %q\n' "$IMAGE" "$DEPLOY_DIRECTORY" "$BACKUP_KEEP" "$MIN_FREE_GIB"
+            cat .github/scripts/deploy-vm.sh
+            printf '\nINGREDIA_VM_DEPLOY\n'
+          } > "$RUNNER_TEMP/ingredia-deploy.sh"
+          az vm run-command invoke --resource-group "$AZURE_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" --command-id RunShellScript \
+            --scripts @"$RUNNER_TEMP/ingredia-deploy.sh" \
+            --output json > "$RUNNER_TEMP/ingredia-deploy-result.json"
+          jq -r '.value[]?.message' "$RUNNER_TEMP/ingredia-deploy-result.json" \
+            | tee "$RUNNER_TEMP/ingredia-deploy-output.txt"
+          if ! grep -Fq "INGREDIA_DEPLOY_SUCCESS $IMAGE" "$RUNNER_TEMP/ingredia-deploy-output.txt"; then
+            echo "::error::The VM did not report a successful deployment."
+            exit 1
+          fi
+
+      - name: Verify public HTTPS health
+        if: steps.gate.outputs.deploy == 'true'
+        run: |
+          curl --fail --silent --show-error --retry 4 --retry-delay 3 \
+            --retry-connrefused "$APP_ORIGIN/api/health" | jq -e '.db == "ok"'

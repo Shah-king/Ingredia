@@ -74,7 +74,7 @@ returns `500`. A failed Capture keeps whatever `raw_text` was saved and has no
 CaptureItems.
 
 **Cleanup.** When a language model is configured (`LLM_BASE_URL`, with
-`LLM_API_KEY` and `LLM_MODEL`), the text is sent to it first. The model
+`OPENAI_API_KEY` and `LLM_MODEL`), the text is sent to it first. The model
 replies with one line: the label's ingredient names in label order, separated
 by commas, with OCR misreads fixed (`Butt3r` → `Butter`), multi-word names
 kept together, bracketed sub-ingredients listed as their own names
@@ -185,7 +185,7 @@ A successful response is `200` with:
   dropping an invented item, and fallback when the cleaner throws. Tests never
   call the real model.
 - Cleanup drill: set `LLM_BASE_URL` to the Classroom AI URL ending in `/v1`,
-  `LLM_API_KEY` to the team key, and `LLM_MODEL=generate` in `.env`; restart
+  `OPENAI_API_KEY` to the team key, and `LLM_MODEL=generate` in `apps/web/.env.local`; restart
   `pnpm dev`, upload a capture, and process it with the lotion text from
   Examples, at least 5 seconds apart. Confirm `Aqua`, `Shea Butter`, and
   `Parfum`, and that `raw_text` keeps `Butt3r`. Unset `LLM_BASE_URL`, process

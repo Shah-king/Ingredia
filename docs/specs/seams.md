@@ -25,7 +25,7 @@ production behavior diverge, controlled by configuration, not code branches.
 | Identity | Dev stub (`x-user-id` header, env fallback) | Real auth (OAuth, JWTs) | `ALLOW_DEV_IDENTITY` guard + package replacement |
 | OCR | Fixed sample label text | Azure AI Document Intelligence | `OCR_CONNECTION_STRING` |
 | Identity | Google Auth.js database session | Google Auth.js database session | Same Google session locally and in production |
-| Label cleanup | Pass-through (tokenizer only) | Classroom AI API, model `generate` (any OpenAI-compatible endpoint) | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` |
+| Label cleanup | Pass-through (tokenizer only) | Classroom AI API, model `generate` (any OpenAI-compatible endpoint) | `LLM_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL` |
 
 ## Design intent
 
