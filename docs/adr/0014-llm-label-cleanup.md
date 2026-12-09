@@ -47,8 +47,10 @@ photo directly.
   tokenizes to nothing returns the request to the plain tokenizer. Cleanup
   never fails a request. The model splits and spells; it never matches,
   flags, or judges.
-- **Guard, in domain:** each cleaned item is kept only if every word is
-  within a small edit distance of a word in the original text.
+- **No code guard yet:** the prompt forbids adding ingredients, but nothing
+  checks the reply against the original text. A later change adds a domain
+  check that keeps a cleaned item only if every word is within a small edit
+  distance of a word in the original text.
 
 ## Consequences
 
@@ -62,10 +64,10 @@ photo directly.
   fixed set of labels when it changes.
 - **Accepted tradeoff**: bracketed sub-ingredients
   (`Fragrance (Parfum, Limonene)`) come back as separate items, so each can
-  match, at the cost of losing that Parfum is part of the fragrance. The
-  edit-distance guard rejects corrections larger than two characters per
-  word, so badly misread words fall through to `unknown` rather than risk an
-  invented ingredient. The `vision` model was rejected for now because OCR
+  match, at the cost of losing that Parfum is part of the fragrance. Until
+  the guard lands, a model that invents an ingredient would show it as an
+  item, most likely `unknown`; `raw_text` always keeps what OCR read, so an
+  invented item can be spotted. The `vision` model was rejected for now because OCR
   already has its own seam, and a model reading pixels cannot be checked
   against source text.
 

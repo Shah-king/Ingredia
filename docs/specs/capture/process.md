@@ -16,7 +16,7 @@ favorites have something to show.
 - `apps/web/app/api/captures/[id]/process/route.ts` — HTTP endpoint, error
   mapping, and wiring the image reader and label cleaner into processing.
 - `packages/domain/src/process.ts` — request validation, choosing pasted text
-  vs. the image reader, the cleanup guard and fallback, tokenizing,
+  vs. the image reader, the cleanup fallback, tokenizing,
   normalizing, alias matching, and the Capture/CaptureItem writes.
 - `packages/services/src/ocr.ts` — the OCR seam: Azure AI Document
   Intelligence when configured, a fixed sample label otherwise.
@@ -84,14 +84,12 @@ weight). Cleanup runs before the Capture's status is claimed, on pasted text
 and OCR text alike; OCR text has already had its line breaks and
 pre-`Ingredients:` text removed.
 
-The reply is tokenized as below. Each resulting token is kept only if every
-word in it is close to a word in the original text: after normalizing, edit
-distance ≤ 1 for words of 4 characters or fewer, ≤ 2 for longer words. A
-token that fails is dropped; the model can fix `Whe4t` → `Wheat` but cannot
-add an ingredient that is not on the label.
+The reply is tokenized as below. The prompt tells the model never to add an
+ingredient that is not on the label; no code yet checks the reply against the
+original text (see Out of scope).
 
 If no model is configured, the model errors, times out (20 seconds), is rate
-limited (`429`), replies with nothing, or nothing survives the guard, the
+limited (`429`), replies with nothing, or the reply tokenizes to nothing, the
 original text is tokenized as below instead. Cleanup never fails a request
 and never changes the Capture's status.
 
@@ -155,7 +153,6 @@ A successful response is `200` with:
 | Auth identity is missing | `401` `UNAUTHENTICATED`. |
 | Database fails while writing items | Status `failed`, no CaptureItems, `500` `CAPTURE_PROCESS_FAILED`. |
 | Model configured, `text: "INGREDIENTS Water Whe4t Parfum Coconut 0il\nMay contain nuts. Net wt 50 ml"` | Four items: `Water` → `unknown`, `Wheat`, `Parfum`, `Coconut Oil` → `matched`. `raw_text` keeps the original. |
-| Model configured, returns an item not on the label (e.g. `Peanut Oil`) | That item is dropped; the rest are used. |
 | Model configured but unreachable, slow, rate limited (`429`), or replies with nothing | Text is tokenized as if no model were configured; `200`. |
 | `LLM_BASE_URL` unset | Text is tokenized directly; no network call. |
 
@@ -179,11 +176,11 @@ A successful response is `200` with:
   items match the photo. Stop Azurite and process a fresh Capture: confirm
   `502` and that the Capture is still `uploaded`.
 - `pnpm test` — `packages/services/tests/label-cleanup.test.ts` covers the
-  request shape (model, bearer key when set, no call when unset), timeout,
-  `429`, and empty-reply handling with `fetch` stubbed;
-  `tests/integration/process.test.ts` covers cleaned tokens, the guard
-  dropping an invented item, and fallback when the cleaner throws. Tests never
-  call the real model.
+  request shape (model, bearer key when set, no call when unset), `429`,
+  thrown-request, and empty-reply handling with `fetch` stubbed;
+  `tests/integration/process.test.ts` covers cleaned tokens, `raw_text`
+  keeping the original, and fallback when the cleaner throws or replies
+  blank. Tests never call the real model.
 - Cleanup drill: set `LLM_BASE_URL` to the Classroom AI URL ending in `/v1`,
   `OPENAI_API_KEY` to the team key, and `LLM_MODEL=generate` in `apps/web/.env.local`; restart
   `pnpm dev`, upload a capture, and process it with the lotion text from
@@ -215,14 +212,15 @@ A successful response is `200` with:
   without cleanup, OCR misreads show as `unknown`.
 - The 10,000-character limit applies to pasted `text`; OCR text is bounded by
   the 5 MB image limit of [upload](upload.md).
-- **Cleanup is optional and guarded.** The model is a seam with a pass-through
-  stand-in; its output is checked against the original text so it cannot add
-  ingredients. See [ADR-0014](../../adr/0014-llm-label-cleanup.md).
+- **Cleanup is optional.** The model is a seam with a pass-through stand-in,
+  and any failure falls back to the tokenizer. See
+  [ADR-0014](../../adr/0014-llm-label-cleanup.md).
 
 ## Out of scope
 
 Image preprocessing (rotation, cropping); on-device OCR; queueing or
-retrying cleanup after a `429`; reading the image with a vision model; any model
+retrying cleanup after a `429`; a code check that drops cleaned names not
+close to words in the original text (a later change); reading the image with a vision model; any model
 judgment about safety, flags, or regulatory status; fuzzy or typo-tolerant
 matching; resolving `ambiguous` items; overlaying preference flags on items;
 listing or reading CaptureItems; re-processing; a web page for upload and
