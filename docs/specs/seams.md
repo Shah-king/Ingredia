@@ -25,6 +25,7 @@ production behavior diverge, controlled by configuration, not code branches.
 | Identity | Dev stub (`x-user-id` header, env fallback) | Real auth (OAuth, JWTs) | `ALLOW_DEV_IDENTITY` guard + package replacement |
 | OCR | Fixed sample label text | Azure AI Document Intelligence | `OCR_CONNECTION_STRING` |
 | Identity | Google Auth.js database session | Google Auth.js database session | Same Google session locally and in production |
+| Label cleanup | Pass-through (tokenizer only) | Classroom AI API, model `generate` (any OpenAI-compatible endpoint) | `LLM_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL` |
 
 ## Design intent
 
@@ -52,6 +53,8 @@ production behavior diverge, controlled by configuration, not code branches.
   seam.
 - [ADR-0013](../adr/0013-google-authjs-sessions.md) — identity is the Google
   session locally and in production. Supersedes ADR-0003.
+- [ADR-0014](../adr/0014-llm-label-cleanup.md) — an OpenAI-compatible
+  language model as the label-cleanup seam.
 
 ## Adding a new seam
 
