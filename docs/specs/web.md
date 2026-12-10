@@ -30,6 +30,13 @@ on every branch, for every feature.
   showing the raw extracted label text and matched ingredient flags. Unauthenticated visits to
   `/analyze` redirect to `/login`.
 
+## Ingredient breakdown ordering
+
+The Analyze breakdown orders rows by enabled preference matches, other flagged
+ingredients, untagged encyclopedia matches, and remaining tokens. Label order is
+preserved within each group; table numbers retain original label positions.
+This display-only behavior is defined in [breakdown order](capture/breakdown-order.md).
+
 ## Health endpoint
 
 - `GET /api/health` returns `{ status: "ok", db: "ok" }` when the process and

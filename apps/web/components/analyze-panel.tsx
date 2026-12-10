@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { orderIngredientBreakdown } from "./ingredient-order";
 
 export interface CaptureSummary {
   id: string;
@@ -76,6 +77,7 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
   const [loadingCaptures, setLoadingCaptures] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [ingredientText, setIngredientText] = useState("");
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   // 1. Fetch all user captures
@@ -118,17 +120,20 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
       if (!res.ok) throw new Error(`Failed to load capture details (${res.status})`);
       const data = (await res.json()) as CaptureDetail;
       setSelectedCapture(data);
+      return true;
     } catch (err) {
       setToast({
         message: err instanceof Error ? err.message : "Unable to load capture detail",
         type: "error",
       });
+      return false;
     } finally {
       setLoadingDetail(false);
     }
   }, []);
 
   useEffect(() => {
+    setIngredientText("");
     if (selectedCaptureId) {
       void fetchCaptureDetail(selectedCaptureId);
     } else {
@@ -138,22 +143,27 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
 
   // 3. Trigger Scanning and OCR processing
   const handleAnalyze = async () => {
-    if (!selectedCaptureId || analyzing) return;
+    if (!selectedCaptureId || analyzing || !selectedCapture || selectedCapture.id !== selectedCaptureId) return;
 
     setAnalyzing(true);
     setToast(null);
 
     try {
+      if (selectedCapture.status !== "uploaded") {
+        if (!await fetchCaptureDetail(selectedCaptureId)) return;
+        setToast({ message: "Displaying saved results. Upload a new photo to run a new analysis.", type: "success" });
+        return;
+      }
       const res = await fetch(`/api/captures/${encodeURIComponent(selectedCaptureId)}/process`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(ingredientText.trim() ? { text: ingredientText.trim() } : {}),
       });
 
       if (!res.ok) {
         if (res.status === 409) {
           // Already processed; refresh detail
-          await fetchCaptureDetail(selectedCaptureId);
+          if (!await fetchCaptureDetail(selectedCaptureId)) return;
           setToast({ message: "Photo was already analyzed. Displaying scanned text.", type: "success" });
           return;
         }
@@ -161,7 +171,7 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
         throw new Error(body?.error?.message ?? `Scanning failed (${res.status})`);
       }
 
-      await fetchCaptureDetail(selectedCaptureId);
+      if (!await fetchCaptureDetail(selectedCaptureId)) return;
       setToast({ message: "Photo scanned and analyzed successfully!", type: "success" });
     } catch (err) {
       setToast({
@@ -253,14 +263,28 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-forest border-t-transparent" />
                 Scanning & Processing...
               </>
-            ) : isProcessed ? (
-              "Re-scan Photo"
+            ) : selectedCapture && selectedCapture.status !== "uploaded" ? (
+              "Refresh Results"
             ) : (
               "Analyze Photo"
             )}
           </button>
         </div>
       </div>
+
+      {selectedCapture?.status === "uploaded" && (
+        <details className="rounded-lg border border-neutral-200 bg-white p-4">
+          <summary className="cursor-pointer font-semibold text-forest">Having trouble reading the photo? Paste the label text</summary>
+          <label htmlFor="manual-ingredients" className="mt-3 block text-sm text-forest">Label text, including ingredients or nutrition facts</label>
+          <textarea id="manual-ingredients" value={ingredientText} onChange={(event) => setIngredientText(event.target.value)}
+            disabled={analyzing} maxLength={10000} rows={3} placeholder="Water, Glycerin, Citric Acid"
+            className="mt-2 w-full rounded border border-neutral-300 bg-white p-3 text-sm text-forest" />
+          <p className="mt-2 text-xs text-neutral-600">When supplied, this text is analyzed instead of reading the image. Leave it empty to use OCR, then choose Analyze Photo.</p>
+        </details>
+      )}
+      {selectedCapture && selectedCapture.status !== "uploaded" && (
+        <p className="text-sm text-neutral-600">This capture keeps its saved analysis. <a href="/capture" className="underline">Upload a new photo</a> to analyze it again with the updated parser.</p>
+      )}
 
       {toast && (
         <div
@@ -408,7 +432,7 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200 bg-white">
-                {selectedCapture.items.map((item) => {
+                {orderIngredientBreakdown(selectedCapture.items).map((item) => {
                   const hasAlert = item.ingredient?.flags.some((f) => f.enabledByUser);
                   return (
                     <tr

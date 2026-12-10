@@ -51,8 +51,9 @@ Capture is changed. The OCR seam has two modes, chosen by configuration
   instead of reading it, so local development needs no cloud account.
 
 Line breaks in OCR text are replaced by spaces, because label text wraps
-mid-ingredient. If the text contains `Ingredients:` anywhere, everything
-before the first occurrence (brand, product name, claims) is dropped.
+mid-ingredient. All recognized label text is retained, including nutrition facts,
+product descriptions, ingredients, and packaging information. No ingredient
+heading is required. The parser does not reconstruct words missing from OCR.
 
 If the Capture has no image, the image cannot be downloaded, or OCR fails or
 takes longer than 30 seconds, the route returns `502` and the Capture is
@@ -133,6 +134,13 @@ A successful response is `200` with:
 }
 ```
 
+The Analyze UI offers optional pasted label text while a capture is uploaded,
+including nutrition facts as well as ingredients.
+For processed captures, `Refresh Results` reads saved results without submitting
+another process request. Existing captures remain immutable; upload a new photo
+to analyze it again with updated parsing. The original extracted-text panel and
+ingredient breakdown structure are unchanged.
+
 ## Examples
 
 | State / input | Behavior |
@@ -140,7 +148,7 @@ A successful response is `200` with:
 | Own `uploaded` Capture, no body, OCR configured | Image is read by Document Intelligence; `200`, status `parsed`, items from the label. |
 | Own `uploaded` Capture, no body, OCR not configured | Image is downloaded; sample label text is used; `200`, status `parsed`. |
 | Own `uploaded` Capture, `text: "Water, Wheat, Parfum"` | Image is not read. Three items in order: `unknown`, `matched` (wheat), `matched` (fragrance). |
-| OCR text `"Acme Shampoo\nIngredients: Water, Sodium Laureth\nSulfate."` | Two items: `Water`, `Sodium Laureth Sulfate`. |
+| OCR text `"Acme Shampoo\nIngredients: Water, Sodium Laureth\nSulfate."` | Three items: `Acme Shampoo`, `Water`, `Sodium Laureth Sulfate`. |
 | `text: "Ingredients: Coconut Oil; Crème."` | Two items: `Coconut Oil` → `matched`; `Crème` normalizes to `creme` → `unknown`. |
 | `text: "Fragrance (Parfum, Limonene)"`, no model configured | One item; normalizes to `fragrance parfum limonene` → `unknown`. |
 | `text: "Fragrance (Parfum, Limonene)"`, model configured | Three items: `Fragrance`, `Parfum`, `Limonene`, each matched on its own. |
@@ -149,7 +157,10 @@ A successful response is `200` with:
 | Token whose normalized form is an alias of two ingredients | `ambiguous`, `ingredient_id` null. |
 | `text` is not a string, is blank, tokenizes to nothing, or exceeds 10,000 characters | `400` `INVALID_PROCESS_REQUEST`; Capture unchanged. |
 | No `text`; Capture has no image, blob is missing, or OCR errors/times out | `502` `TEXT_EXTRACTION_FAILED`; Capture still `uploaded`. |
-| No `text`; OCR returns blank text or text that tokenizes to nothing | `422` `NO_INGREDIENTS_FOUND`; Capture still `uploaded`. |
+| No `text`; OCR returns blank text or no readable tokens | `422` `NO_INGREDIENTS_FOUND`; Capture still `uploaded`, no items or raw text saved. Message suggests a clearer photo or pasted label text. |
+| OCR contains nutrition facts without an ingredient heading | `200`, text is tokenized and stored; unresolved entries are unknown. |
+| `Ingredients: [Water, Wheat, Parfum` | Three separate items despite the unmatched bracket. |
+| `Ingredients Water, Glycerin. Bottled under the authority of Example, Inc.` | Four items: Water, Glycerin, bottler text, Inc. No label section is discarded. |
 | Capture already `parsed`, `extracted`, or `failed` | `409` `CAPTURE_NOT_PROCESSABLE`; Capture unchanged; image not read. |
 | Capture id unknown or owned by another user | `404` `CAPTURE_NOT_FOUND`; image not read. |
 | Auth identity is missing | `401` `UNAUTHENTICATED`. |
@@ -160,7 +171,7 @@ A successful response is `200` with:
 
 ## Verify
 
-- `pnpm test` — `tests/integration/process.test.ts` covers the happy path with
+- `pnpm exec vitest run tests/unit/ingredient-text.test.ts tests/integration/process.test.ts` covers the parser and route regressions; `pnpm test` runs service tests. `tests/integration/process.test.ts` covers the happy path with
   pasted text and with the image reader, ambiguous and unknown matches, the
   OCR text cleanup, 400, 404 (foreign), 409, 422, and 502 with the Capture
   left `uploaded`. `packages/services` unit tests cover the OCR seam's mode

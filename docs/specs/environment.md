@@ -67,6 +67,15 @@ is loopback-only and requires a trusted HTTPS reverse proxy on the VPS.
 The production database password initializes a new volume; changing the
 environment variable alone does not rotate an existing database password.
 
+## Local certificate trust
+
+If Node reports `UNABLE_TO_VERIFY_LEAF_SIGNATURE` while contacting an HTTPS
+provider, `NODE_EXTRA_CA_CERTS` can point to a PEM bundle of certificates already
+trusted by the local machine. Set it in the shell before starting `pnpm dev`;
+Node reads it at startup, so putting it in Next.js `.env.local` is too late.
+Turborepo passes this setting through to app processes. The bundle is local and
+is not committed. TLS certificate verification remains enabled.
+
 ## Verify
 
 `.env` is listed in `.gitignore`. `.env.example` names `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_SECRET` and contains no secret values.

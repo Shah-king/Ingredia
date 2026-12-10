@@ -179,6 +179,7 @@ describe("POST /api/captures/:id/process", () => {
     expect(services.readLabelText).toHaveBeenCalledWith(LABEL_IMAGE.data, LABEL_IMAGE.contentType);
     const body = (await response.json()) as ProcessBody;
     expect(body.items.map((item) => [item.rawToken, item.matchStatus, item.ingredientId])).toEqual([
+      ["Acme Shampoo", "unknown", null],
       ["Coconut Oil", "matched", "ing-coconut-oil"],
       ["Wheat", "matched", "ing-wheat"],
       ["Parfum", "matched", "ing-fragrance"],
@@ -186,6 +187,49 @@ describe("POST /api/captures/:id/process", () => {
     const capture = await db.prisma.capture.findUnique({ where: { id: captureId } });
     expect(capture?.status).toBe("parsed");
     expect(capture?.rawText).toBe("Acme Shampoo Ingredients: Coconut Oil, Wheat, Parfum.");
+  });
+
+  it("processes mixed nutrition OCR without a heading and keeps all label sections", async () => {
+    const captureId = await createCapture();
+    services.readLabelText.mockResolvedValueOnce("Nutrition Fool Serving size 1 can Calories 150 Total Carbohydrate 41g [V. & Bully HORN TYRLP, CARAMEL DOLOR, BUGAR. ACH, NATURAL FLAVOR, BOTTLED UNDER THE AUTHORITY OF EXAMPLE, NY.");
+    const response = await processRequest(captureId);
+    expect(response.status).toBe(200);
+    const body = await response.json() as ProcessBody;
+    expect(body.items).toHaveLength(6);
+    expect(body.items[0].rawToken).toContain("Nutrition Fool Serving size");
+    expect(body.items.map((item) => item.rawToken)).toContain("CARAMEL DOLOR");
+    expect(body.items.map((item) => item.rawToken)).toContain("BOTTLED UNDER THE AUTHORITY OF EXAMPLE");
+    expect(body.items.every((item) => item.matchStatus === "unknown")).toBe(true);
+    expect(await db.prisma.capture.findUnique({ where: { id: captureId } }))
+      .toMatchObject({ status: "parsed", rawText: expect.stringContaining("Nutrition Fool") });
+    expect(await db.prisma.captureItem.count({ where: { captureId } })).toBe(6);
+  });
+
+  it("stores the eight ingredients along with nutrition and bottler text", async () => {
+    const captureId = await createCapture();
+    services.readLabelText.mockResolvedValueOnce("Nutrition Facts Serving size 1 can Calories 150 [noise. INGREDIENTS CARBONATED WATER, HIGH FRUCTOSE CORN SYRUP, CARAMEL COLOR, SUGAR, PHOSPHORIC ACID, CAFFEINE, CITRIC ACID, NATURAL FLAVOR. BOTTLED UNDER THE AUTHORITY OF PEPSICO, INC., PURCHASE, NY. CAFFEINE CONTENT: 38mg/12 fl oz.");
+    const response = await processRequest(captureId);
+    expect(response.status).toBe(200);
+    const body = await response.json() as ProcessBody;
+    expect(body.items.map((item) => item.rawToken)).toEqual([
+      "Nutrition Facts Serving size 1 can Calories 150 [noise",
+      "CARBONATED WATER", "HIGH FRUCTOSE CORN SYRUP", "CARAMEL COLOR", "SUGAR",
+      "PHOSPHORIC ACID", "CAFFEINE", "CITRIC ACID", "NATURAL FLAVOR",
+      "BOTTLED UNDER THE AUTHORITY OF PEPSICO", "INC", "PURCHASE", "NY", "CAFFEINE CONTENT: 38mg/12 fl oz",
+    ]);
+    expect(await db.prisma.captureItem.count({ where: { captureId } })).toBe(14);
+    expect(await db.prisma.capture.findUnique({ where: { id: captureId } }))
+      .toMatchObject({ status: "parsed", rawText: expect.stringContaining("Nutrition Facts") });
+  });
+
+  it("recovers unmatched brackets without losing matching or item ordering", async () => {
+    const captureId = await createCapture();
+    services.readLabelText.mockResolvedValueOnce("Ingredients: [Water, Wheat, Parfum.");
+    const response = await processRequest(captureId);
+    expect(response.status).toBe(200);
+    const body = await response.json() as ProcessBody;
+    expect(body.items.map((item) => [item.sortOrder, item.rawToken, item.matchStatus]))
+      .toEqual([[0, "[Water", "unknown"], [1, "Wheat", "matched"], [2, "Parfum", "matched"]]);
   });
 
   it.each([
@@ -239,13 +283,13 @@ describe("POST /api/captures/:id/process", () => {
     expect((await processRequest(captureId)).status).toBe(200);
   });
 
-  it("drops text before an Ingredients: label anywhere in pasted text", async () => {
+  it("retains text before an Ingredients: heading as unmatched label entries", async () => {
     const captureId = await createCapture();
 
     const response = await processRequest(captureId, { text: "Acme Bread, Organic. Ingredients: Wheat" });
 
     const body = (await response.json()) as ProcessBody;
-    expect(body.items.map((item) => item.rawToken)).toEqual(["Wheat"]);
+    expect(body.items.map((item) => item.rawToken)).toEqual(["Acme Bread", "Organic", "Wheat"]);
   });
 
   it("normalizes case, accents, and the Ingredients: label before matching", async () => {
