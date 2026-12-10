@@ -16,6 +16,7 @@ const OCR_LABEL = "Acme Shampoo\nIngredients: Coconut\nOil, Wheat, Parfum.";
 const services = vi.hoisted(() => ({
   downloadAttachment: vi.fn(),
   readLabelText: vi.fn(),
+  cleanLabelText: vi.fn(),
 }));
 vi.mock("../../packages/services/src/index", () => services);
 
@@ -89,6 +90,9 @@ describe("POST /api/captures/:id/process", () => {
     );
     services.readLabelText.mockReset();
     services.readLabelText.mockResolvedValue(OCR_LABEL);
+    services.cleanLabelText.mockReset();
+    services.cleanLabelText.mockResolvedValue(null);
+
   });
 
   afterAll(async () => {
@@ -124,6 +128,45 @@ describe("POST /api/captures/:id/process", () => {
     ]);
     expect(services.downloadAttachment).not.toHaveBeenCalled();
     expect(services.readLabelText).not.toHaveBeenCalled();
+  });
+    it("uses the cleaned ingredient list when the label cleaner returns one", async () => {
+    const messy = "Acme Lotion INGREDIENTS Whe4t Coconut 0il Parfum. May contain nuts";
+    services.cleanLabelText.mockResolvedValue("Wheat, Coconut Oil, Parfum");
+    const captureId = await createCapture();
+
+    const response = await processRequest(captureId, { text: messy });
+
+    expect(response.status).toBe(200);
+    expect(services.cleanLabelText).toHaveBeenCalledWith(messy);
+    const body = (await response.json()) as ProcessBody;
+    expect(body.items.map((item) => [item.rawToken, item.matchStatus, item.ingredientId])).toEqual([
+      ["Wheat", "matched", "ing-wheat"],
+      ["Coconut Oil", "matched", "ing-coconut-oil"],
+      ["Parfum", "matched", "ing-fragrance"],
+    ]);
+
+    // raw_text keeps what was actually on the label, not the cleaned list.
+    const capture = await db.prisma.capture.findUnique({ where: { id: captureId } });
+    expect(capture?.rawText).toBe(messy);
+  });
+
+  it.each([
+    ["throws", () => services.cleanLabelText.mockRejectedValue(new Error("model down"))],
+    ["returns a blank reply", () => services.cleanLabelText.mockResolvedValue("   ")],
+  ])("falls back to the tokenizer when the label cleaner %s", async (_case, arrange) => {
+    arrange();
+    const captureId = await createCapture();
+
+    const response = await processRequest(captureId, { text: "Water, Wheat, Parfum" });
+
+    expect(response.status).toBe(200);
+    expect(services.cleanLabelText).toHaveBeenCalledOnce();
+    const body = (await response.json()) as ProcessBody;
+    expect(body.items.map((item) => [item.rawToken, item.matchStatus, item.ingredientId])).toEqual([
+      ["Water", "unknown", null],
+      ["Wheat", "matched", "ing-wheat"],
+      ["Parfum", "matched", "ing-fragrance"],
+    ]);
   });
 
   it("reads the label image with OCR when no text is sent", async () => {

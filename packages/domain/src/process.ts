@@ -9,6 +9,7 @@ export const MAX_PROCESS_TEXT_LENGTH = 10_000;
 // Reads label text from a Capture's stored image. Injected by the route so
 // domain never imports the OCR or storage SDKs.
 export type ImageTextReader = (blobName: string) => Promise<string>;
+export type LabelCleaner = (text: string)=>Promise<string | null>;
 
 export const processRequestSchema = z.object({
   text: z.string().trim().min(1).max(MAX_PROCESS_TEXT_LENGTH).optional(),
@@ -120,6 +121,7 @@ export async function processCapture(
   captureId: string,
   text: string | undefined,
   readImageText: ImageTextReader,
+  cleanLabel: LabelCleaner,
 ) {
   if (text !== undefined && tokenize(text).length === 0) {
     throw new ProcessError("INVALID_PROCESS_REQUEST", 400, "text contains no ingredients");
@@ -138,7 +140,14 @@ export async function processCapture(
 
   // OCR runs before the status claim, so a failed read does not consume the Capture.
   const rawText = text ?? (await readCaptureText(capture.blobName, readImageText));
-  const tokens = tokenize(rawText);
+  let cleaned: string | null = null;
+  try {
+    cleaned = await cleanLabel(rawText);
+  } catch {
+    // Fall through to the tokenizer.
+  }
+  let tokens = cleaned ? tokenize(cleaned) : [];
+  if (tokens.length === 0) tokens = tokenize(rawText);
   if (tokens.length === 0) {
     throw new ProcessError("NO_INGREDIENTS_FOUND", 422, "no ingredients were found on the label");
   }

@@ -1,7 +1,7 @@
 import { currentUserId } from "@project/auth";
 import { ProcessError, processCapture, processRequestSchema, type ImageTextReader } from "@project/domain";
 import { log } from "@project/log";
-import { downloadAttachment, readLabelText } from "@project/services";
+import { cleanLabelText, downloadAttachment, readLabelText } from "@project/services";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   }
 
   try {
-    const result = await processCapture(userId, id, parsed.data.text, readImageText);
+    const result = await processCapture(userId, id, parsed.data.text, readImageText, cleanLabelText);
     return Response.json(result, { status: 200 });
   } catch (error) {
     if (error instanceof ProcessError) {

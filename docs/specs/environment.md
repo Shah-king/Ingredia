@@ -27,14 +27,21 @@ Other knobs, all optional for local dev:
 - `AZURE_STORAGE_CONNECTION_STRING` — unset uses Azurite. Set it to use a real Azure storage account.
 - `LOG_LEVEL` — `debug`, `info`, `warn`, or `error`.
 
-## Optional OpenAI configuration
+## Optional language-model configuration
 
-`OPENAI_API_KEY` is an optional server-only setting. For the Next.js development
-app, place it in the gitignored `apps/web/.env.local`. It has no default and is
-never prefixed with `NEXT_PUBLIC_`. The current app does not call OpenAI or use
-this key for OCR; setting it alone does not enable an OpenAI provider. Compose
-does not forward this setting to containers. Restart the development server
-after editing environment values.
+Label cleanup ([process](capture/process.md), ADR-0014) reads three optional
+server-only settings. For the Next.js development app, place them in the
+gitignored `apps/web/.env.local`. None has a default, and none is ever
+prefixed with `NEXT_PUBLIC_`.
+
+- `LLM_BASE_URL` — an OpenAI-compatible endpoint ending in `/v1`, such as the
+  Classroom AI URL. Unset means no model call.
+- `OPENAI_API_KEY` — the team key, sent as a bearer token when set. OCR does
+  not use it; setting it alone does not enable cleanup.
+- `LLM_MODEL` — the model name, `generate` on Classroom AI.
+
+Compose does not forward these settings to containers. Restart the
+development server after editing environment values.
 
 ## Docker Compose
 
