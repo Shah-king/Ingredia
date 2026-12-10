@@ -1,7 +1,7 @@
 // The label-cleanup seam. Asks an OpenAI-compatible model to turn messy label
 // text into one comma-separated line of ingredient names. Contract:
 // docs/specs/capture/process.md, ADR-0014.
-import {log} from "@project/log";
+import { log } from "@project/log";
 
 export const LLM_TIMEOUT_MS = 20_000;
 
@@ -23,8 +23,7 @@ export async function cleanLabelText(text: string): Promise<string | null> {
   if (!baseUrl) return null; // not configured: the tokenizer handles the text
 
   try {
-        const apiKey = process.env.OPENAI_API_KEY?.trim();
-
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
@@ -43,22 +42,18 @@ export async function cleanLabelText(text: string): Promise<string | null> {
       }),
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
-    if(!response.ok){
-      log.warn({status: response.status }, "label cleanup skipped");
+    if (!response.ok) {
+      log.warn({ status: response.status }, "label cleanup skipped");
       return null;
     }
-    // 3. read json.choices[0].message.content; if empty, return null
     const json = await response.json();
     const content: string | undefined = json?.choices?.[0]?.message?.content;
-    if (!content || !content.trim()) {
-      return null;
-    }
-    const listOnly = content.includes(":")
-      ? content.slice(content.lastIndexOf(":") + 1)
-      : content;
+    if (!content?.trim()) return null;
+    // Drop a lead-in the model sometimes adds ("Here are the ingredients: …").
+    const listOnly = content.includes(":") ? content.slice(content.lastIndexOf(":") + 1) : content;
     return listOnly.trim() || null;
-  } catch(error) {
-    log.warn({ err: error}, "label cleanup failed");
+  } catch (error) {
+    log.warn({ err: error }, "label cleanup failed");
     return null; // timeout or network error: never fail the request
   }
 }

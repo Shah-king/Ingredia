@@ -49,6 +49,13 @@ describe("cleanLabelText", () => {
     expect(body.messages.at(-1)).toEqual({ role: "user", content: LABEL });
   });
 
+  it("drops a lead-in before the list, up to its colon", async () => {
+    process.env.LLM_BASE_URL = "https://llm.example/v1";
+    fetchMock.mockResolvedValue(reply("Here are the ingredients: Aqua, Shea Butter, Parfum"));
+
+    expect(await cleanLabelText(LABEL)).toBe("Aqua, Shea Butter, Parfum");
+  });
+
   it.each([
     // A list in the body proves the status check, not the blank check, rejects it.
     ["a 429 rate limit", () => reply("Aqua, Shea Butter, Parfum", 429)],

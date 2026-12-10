@@ -84,7 +84,9 @@ weight). Cleanup runs before the Capture's status is claimed, on pasted text
 and OCR text alike; OCR text has already had its line breaks and
 pre-`Ingredients:` text removed.
 
-The reply is tokenized as below. The prompt tells the model never to add an
+If the reply contains a colon, everything up to and including its last colon
+is dropped, so a lead-in such as `Here are the ingredients:` never becomes an
+item. The reply is tokenized as below. The prompt tells the model never to add an
 ingredient that is not on the label; no code yet checks the reply against the
 original text (see Out of scope).
 
@@ -177,7 +179,7 @@ A successful response is `200` with:
   `502` and that the Capture is still `uploaded`.
 - `pnpm test` — `packages/services/tests/label-cleanup.test.ts` covers the
   request shape (model, bearer key when set, no call when unset), `429`,
-  thrown-request, and empty-reply handling with `fetch` stubbed;
+  thrown-request, empty-reply, and lead-in handling with `fetch` stubbed;
   `tests/integration/process.test.ts` covers cleaned tokens, `raw_text`
   keeping the original, and fallback when the cleaner throws or replies
   blank. Tests never call the real model.
