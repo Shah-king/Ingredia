@@ -3,6 +3,8 @@
 // docs/specs/capture/process.md.
 import { z } from "zod";
 import { CaptureStatus, prisma } from "@project/db";
+import { tokenize } from "./ingredient-text";
+export { tokenize } from "./ingredient-text";
 
 export const MAX_PROCESS_TEXT_LENGTH = 10_000;
 
@@ -36,30 +38,6 @@ export class ProcessError extends Error {
 // OCR wraps label lines mid-ingredient, so its line breaks are not separators.
 export function cleanOcrText(text: string): string {
   return text.replace(/\s*\r?\n\s*/g, " ").trim();
-}
-
-// Drops everything up to the first "Ingredients:" label, then splits on
-// commas, semicolons, and line breaks outside parentheses/brackets.
-export function tokenize(text: string): string[] {
-  const body = text.replace(/^[\s\S]*?ingredients\s*:/i, "");
-  const tokens: string[] = [];
-  let depth = 0;
-  let current = "";
-
-  for (const char of body) {
-    if (char === "(" || char === "[") depth += 1;
-    if ((char === ")" || char === "]") && depth > 0) depth -= 1;
-
-    if (depth === 0 && (char === "," || char === ";" || char === "\n")) {
-      tokens.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  tokens.push(current);
-
-  return tokens.map((token) => token.trim().replace(/\.$/, "").trim()).filter(Boolean);
 }
 
 // Same form as IngredientAlias.normalized: lowercase, ASCII-folded,
@@ -140,7 +118,8 @@ export async function processCapture(
   const rawText = text ?? (await readCaptureText(capture.blobName, readImageText));
   const tokens = tokenize(rawText);
   if (tokens.length === 0) {
-    throw new ProcessError("NO_INGREDIENTS_FOUND", 422, "no ingredients were found on the label");
+    throw new ProcessError("NO_INGREDIENTS_FOUND", 422,
+      "No readable label text detected. Use a clearer photo or paste the label text.");
   }
 
   // Conditional claim: a concurrent request that already moved the status wins.

@@ -9,6 +9,7 @@ node_modules/
 next-env.d.ts
 .azurite/
 .pgdata/
+.pgdata-backup*/
 # Prisma generated client
 packages/db/src/generated/
 dist/

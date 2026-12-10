@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { tokenize } from "../../packages/domain/src/ingredient-text";
+
+describe("ingredient text parsing", () => {
+  it("does not let an unmatched opening bracket swallow the ingredient list", () => {
+    expect(tokenize("Ingredients: [Water, Glycerin, Citric Acid."))
+      .toEqual(["[Water", "Glycerin", "Citric Acid"]);
+    expect(tokenize("Water (purified, Glycerin, Parfum"))
+      .toEqual(["Water (purified", "Glycerin", "Parfum"]);
+  });
+
+  it("keeps properly nested lists together and handles unmatched or mismatched closers", () => {
+    expect(tokenize("Water, Fragrance (Parfum, Blend [Limonene, Citral]), Glycerin"))
+      .toEqual(["Water", "Fragrance (Parfum, Blend [Limonene, Citral])", "Glycerin"]);
+    expect(tokenize("Water], Glycerin [plant), Citric Acid"))
+      .toEqual(["Water]", "Glycerin [plant)", "Citric Acid"]);
+  });
+
+  it("retains nutrition and bottler text alongside the ingredient list", () => {
+    expect(tokenize("Nutrition Facts Serving size 1 can Calories 150. Ingredients: CARBONATED WATER, HIGH FRUCTOSE CORN SYRUP, CARAMEL COLOR, SUGAR, PHOSPHORIC ACID, CAFFEINE, CITRIC ACID, NATURAL FLAVOR. BOTTLED UNDER THE AUTHORITY OF PEPSICO, INC., PURCHASE, NY. CAFFEINE CONTENT: 38mg/12 fl oz."))
+      .toEqual(["Nutrition Facts Serving size 1 can Calories 150", "CARBONATED WATER", "HIGH FRUCTOSE CORN SYRUP", "CARAMEL COLOR", "SUGAR", "PHOSPHORIC ACID", "CAFFEINE", "CITRIC ACID", "NATURAL FLAVOR", "BOTTLED UNDER THE AUTHORITY OF PEPSICO", "INC", "PURCHASE", "NY", "CAFFEINE CONTENT: 38mg/12 fl oz"]);
+  });
+
+  it("uses headings and packaging text as boundaries without dropping label content", () => {
+    expect(tokenize("Daily cream INGREDIENTS Water, Glycerin. Manufactured by Example, Inc."))
+      .toEqual(["Daily cream", "Water", "Glycerin", "Manufactured by Example", "Inc"]);
+    expect(tokenize("Ingredient:\nWater; Glycerin. Directions: apply daily."))
+      .toEqual(["Water", "Glycerin", "Directions: apply daily"]);
+  });
+
+  it("accepts the screenshot's mixed nutrition OCR without a heading or balanced bracket", () => {
+    const ocr = "Nutrition Fool Serving size Recent per serving Calories 150 Sodium 38mg Total Carbohydrate 41g 10 Total Sugars: 41g Protein Ce Att a significant source of ofer ndriehs +5. [V. & Bully Vilat HORN TYRLP, CARAMEL DOLOR, BUGAR. ACH, NATURAL FLAVOR, BOTTLED UNDER THE AUTHORITY MEPOOL ING, PURCHASE, NY 123ML.";
+    const tokens = tokenize(ocr);
+    expect(tokens).toHaveLength(7);
+    expect(tokens[0]).toContain("Nutrition Fool Serving size");
+    expect(tokens).toContain("CARAMEL DOLOR");
+    expect(tokens).toContain("NATURAL FLAVOR");
+    expect(tokens).toContain("BOTTLED UNDER THE AUTHORITY MEPOOL ING");
+    expect(tokenize("Nutrition Facts Serving Size 3 oz. Calories 200 Total Fat 12g, Sodium 650mg"))
+      .toEqual(["Nutrition Facts Serving Size 3 oz. Calories 200 Total Fat 12g", "Sodium 650mg"]);
+  });
+
+  it("does not invent missing ingredients and preserves plain pasted lists", () => {
+    expect(tokenize("Water\nGlycerin; Unfamiliar compound, Citric Acid."))
+      .toEqual(["Water", "Glycerin", "Unfamiliar compound", "Citric Acid"]);
+    expect(tokenize("Unknown ingredient, Wheat")).toEqual(["Unknown ingredient", "Wheat"]);
+    expect(tokenize("Ingredients:" )).toEqual([]);
+    expect(tokenize("")).toEqual([]);
+  });
+});
