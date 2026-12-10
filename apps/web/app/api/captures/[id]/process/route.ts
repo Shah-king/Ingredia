@@ -1,6 +1,7 @@
 import { currentUserId } from "@project/auth";
 import { ProcessError, processCapture, processRequestSchema, type ImageTextReader } from "@project/domain";
-import { cleanLabelText,downloadAttachment, readLabelText } from "@project/services";
+import { log } from "@project/log";
+import { cleanLabelText, downloadAttachment, readLabelText } from "@project/services";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     if (error instanceof ProcessError) {
       return errorResponse(error.code, error.message, error.status);
     }
+    log.error({ err: error, captureId: id }, "capture processing failed");
     return errorResponse("CAPTURE_PROCESS_FAILED", "the capture could not be processed", 500);
   }
 }

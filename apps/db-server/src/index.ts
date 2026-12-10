@@ -20,6 +20,9 @@ async function main() {
     password: "postgres",
     port: PORT,
     persistent: true,
+    // Match Azure Postgres. Without this, initdb on Windows takes the system
+    // code page (WIN1252), and label text with characters like "č" fails to save.
+    initdbFlags: ["--encoding=UTF8", "--no-locale"],
   });
 
   if (!existsSync(DATA_DIR)) {
@@ -36,6 +39,13 @@ async function main() {
     database: "postgres",
   });
   await client.connect();
+  const { rows } = await client.query<{ server_encoding: string }>("SHOW server_encoding");
+  if (rows[0]?.server_encoding !== "UTF8") {
+    log.warn(
+      { encoding: rows[0]?.server_encoding },
+      "database is not UTF8 — non-Latin label text will fail to save; run `pnpm db:reset` and restart"
+    );
+  }
   await applyMigrations(
     {
       exec: async (sql) => void (await client.query(sql)),
