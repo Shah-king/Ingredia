@@ -21,4 +21,4 @@ that supersedes the old one.
 | 0011 | [Ideation pipeline + @research subagent](0011-ideation-pipeline.md) | Accepted |
 | 0012 | [Azure AI Document Intelligence behind an OCR seam](0012-ocr-seam.md) | Proposed |
 | 0013 | [Google Auth.js database sessions](0012-google-authjs-sessions.md) | Accepted |
-EOF
+| 0014 | [An OpenAI-compatible model behind a label-cleanup seam](0014-llm-label-cleanup.md) | Proposed |
