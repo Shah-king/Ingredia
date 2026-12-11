@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { orderIngredientBreakdown } from "./ingredient-order";
+import { FavoriteButton } from "./favorites/favorite-button";
 
 export interface CaptureSummary {
   id: string;
@@ -251,7 +252,8 @@ export function AnalyzePanel({ initialCaptureId }: AnalyzePanelProps) {
         </div>
 
         {/* Analyze / Scan Button */}
-        <div>
+        <div className="flex items-center gap-3">
+          {selectedCaptureId && <FavoriteButton captureId={selectedCaptureId} label={fileName || "selected capture"} disabled={loadingDetail} />}
           <button
             type="button"
             disabled={analyzing || loadingDetail || !selectedCaptureId}
