@@ -6,12 +6,18 @@ Signed-out `/` offers a public landing with interactive educational examples and
 
 ## Public surface
 
+Capture cards, recent captures, and the selected Analyze capture have a shared
+favorite star. Favorites persists through the existing user-scoped API; the
+signed-in `/favorites` page opens saved captures in Analyze. Pending changes
+disable repeated clicks; failures reconcile with the server or offer Retry.
+
 A session cookie is not required for `/`, `/login`, `/api/health`, or `/api/auth/*`. Every other page without that cookie redirects to `/login`. Every other API without that cookie returns 401. A cookie is not proof: handlers still call `currentUserId()`.
 
 | Route | Method | Purpose |
 |---|---|---|
 | `/` | GET | Public ingredient discovery landing, or signed-in home with recent captures |
 | `/login` | GET | Sign in with Google. Redirects to `/` when a session exists |
+| `/favorites` | GET | Signed-in saved captures with unfavorite and Open analysis controls |
 | `/api/health` | GET | Health check — is the process alive? Can it reach the DB? |
 | `/api/auth/*` | GET, POST | Auth.js handlers, including the Google callback |
 | `/api/account/google` | DELETE | Unlink the signed-in user's Google account |

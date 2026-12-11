@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FavoriteButton } from "./favorites/favorite-button";
+import { useFavorites } from "./favorites/favorites-provider";
 
 export interface CaptureItemView {
   id: string;
@@ -35,6 +37,7 @@ function formatDateTime(isoString: string) {
 }
 
 export function CapturePanel() {
+  const { forget } = useFavorites();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [captures, setCaptures] = useState<CaptureItemView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -188,6 +191,7 @@ export function CapturePanel() {
       }
 
       setCaptures((prev) => prev.filter((c) => c.id !== captureId));
+      forget(captureId);
 
       if (activeModalCapture && activeModalCapture.id === captureId) {
         setActiveModalCapture(null);
@@ -392,6 +396,7 @@ export function CapturePanel() {
 
                   {/* Actions Bar */}
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100">
+                    <FavoriteButton captureId={capture.id} label={fileName} disabled={isDeleting} />
                     <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-600 capitalize">
                       {capture.status}
                     </span>

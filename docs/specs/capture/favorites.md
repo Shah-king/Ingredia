@@ -14,6 +14,36 @@ A person keeps a capture they want to come back to. Favoriting pins that capture
 `:id` is `Capture.id`. Favorite has no id column.
 
 ## Behavior
+
+### User interface
+
+Signed-in Home, Capture, Analyze, and Favorites share one client favorite store
+per workspace page. It reads `GET /api/favorites` once on mount (not per card).
+Stars appear on capture cards, recent cards, and beside the selected Analyze
+capture. They use aria-pressed, a descriptive capture label, and a 44px minimum
+target. Initial/unconfirmed states are disabled rather than shown as known
+unfavorited. Failed loads offer Retry; 401 offers a sign-in link.
+
+Toggles optimistically update all controls for that capture, disable duplicate
+requests while pending, and announce saving. POST/DELETE use the existing APIs
+without a body or client user id. Failed requests roll back and reconcile from
+the server, including network outcomes where a write may have completed. A
+duplicate POST (409) or missing favorite DELETE (404) succeeds in the UI only
+when reloading confirms the desired state. Failed reconciliation visibly marks
+state unconfirmed and disables toggles until Retry succeeds. Capture deletion
+removes the local favorite state after the capture API confirms success.
+
+`/favorites` checks the session and redirects signed-out users to `/login`. It
+uses the workspace shell and navigation, with loading, empty, error/retry, and
+refresh states. Cards show capture filename fallback, creation date, status,
+and star, ordered by capture creation descending then capture id ascending.
+Open analysis links to `/analyze?captureId=<encoded id>`. Unfavoriting hides the
+card immediately; failure restores it. Removing a card moves focus to the list
+heading. The view does not duplicate ingredient results or add thumbnails.
+Unfavorite never deletes a capture or its image. State is fetched anew on page
+navigation/reload, not persisted in localStorage.
+
+### Existing API contract
 Identity comes from `currentUserId()` ([auth](../auth.md)). The client sends no body and no user id. The server sets `Favorite.userId` from that identity and `Favorite.captureId` from `:id`.
 
 Every query is scoped by that user id. A missing `User` row is 401 `{ error: { code: "unauthorized", message: "User not found" } }`.
@@ -72,7 +102,10 @@ There is no cached page. These handlers do not call `revalidatePath`.
 - `pnpm --filter @project/domain typecheck`
 - `pnpm --filter @project/web typecheck`
 
-No curl drill: these routes are confirmed by calling the handlers in the integration suite. A favorites page does not exist yet.
+Client store tests cover optimistic transitions, rollback/reconciliation,
+conflicting state, concurrent captures, and error recovery. Manually verify
+stars, keyboard focus, mobile controls, persistence after reload, capture
+deletion, and opening a favorite in Analyze. Run typecheck and build as well.
 
 ## Constraints & decisions
 - A Favorite row is only `(userId, captureId)`. It points at a Capture that same user owns. The schema enforces that with `Capture @@unique([id, userId])` and the Favorite relation on `[captureId, userId]`. See [data-model.md](../phases/data-model.md).
@@ -83,7 +116,6 @@ No curl drill: these routes are confirmed by calling the handlers in the integra
 - A schema failure on `:id` is 500 `internal` on this slice. The handlers map `FavoriteError` and send every other throw to that body.
 
 ## Out of scope
-- Creating or reading captures. Those routes do not exist yet.
-- A favorites page. The POC journey in [development-phases.md](../phases/development-phases.md) still expects `Favorite → Capture → CaptureItem` on a page; this spec is the API only.
-- OCR, alias matching, and preference flags. Those are later POC steps in [development-phases.md](../phases/development-phases.md).
+- Changes to capture creation/read APIs, OCR, alias matching, or preference flags.
+- Pagination, image thumbnails in Favorites, database migrations, or API response changes.
 - Extension save that materializes a Capture before inserting Favorite. That is stretch behavior in [data-model.md](../phases/data-model.md).

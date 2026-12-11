@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import { signOut } from "@project/auth";
 import { UnlinkGoogleButton } from "../app/unlink-google-button";
 import { Brand } from "./landing/public-navigation";
+import { FavoritesProvider } from "./favorites/favorites-provider";
 
 const destinations = [
   { href: "/", label: "Home", path: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z" },
   { href: "/capture", label: "Capture", path: "M3 7h5l2-3h4l2 3h5v14H3ZM8 14a4 4 0 1 0 8 0 4 4 0 1 0-8 0" },
   { href: "/analyze", label: "Analyze", path: "M4 4h12v16H4Zm4 5h4m-4 4h4m6 1 4 4m-8-8a4 4 0 1 0 8 0 4 4 0 1 0-8 0" },
+  { href: "/favorites", label: "Favorites", path: "m12 3 2.8 5.7 6.3.9-4.55 4.45 1.07 6.25L12 17.35l-5.62 2.95 1.07-6.25L2.9 9.6l6.3-.9Z" },
   { href: "/preferences", label: "Preferences", path: "M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6" },
 ];
 
@@ -28,6 +30,6 @@ export function WorkspaceShell({ active, name, children }: { active: string; nam
       </details>
       <p className="workspace-aside-note">Complex ingredients.<br />Simple explanations.</p>
     </aside>
-    <main id="workspace-content" className="workspace-content">{children}</main>
+    <main id="workspace-content" className="workspace-content"><FavoritesProvider>{children}</FavoritesProvider></main>
   </div>;
 }
